@@ -306,6 +306,10 @@ Disable maximization:
 setWindowFlag(Qt::WindowMaximizeButtonHint, false);
 ```
 
+On macOS and in the Qt fallback context, a left double-click on the custom title bar of QWindowKit toggles between the maximized and the normal state only if `Qt::WindowMaximizeButtonHint` is set, the window is neither fixed-size nor fullscreen, and the pointer is in a draggable title bar area. Clearing the flag also disables the restoration of an already maximized window by double-click. The same rule applies to the `flags` of a Quick window. The rule does not prevent application code or a custom button handler from changing the window state directly.
+
+The macOS custom title bar applies this QWindowKit policy and does not read the Desktop & Dock preference for native title bar double-click actions. The native traffic-light buttons are independent of this custom title bar behavior.
+
 Create a fixed-size window:
 
 ```cpp

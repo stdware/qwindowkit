@@ -312,6 +312,10 @@ connect(closeButton, &QPushButton::clicked, window, &QWidget::close);
 setWindowFlag(Qt::WindowMaximizeButtonHint, false);
 ```
 
+在 macOS 和 Qt 回退上下文中，仅当设置了 `Qt::WindowMaximizeButtonHint`、窗口既不是固定尺寸也不是全屏、且指针位于标题栏可拖拽区域时，在 QWindowKit 自定义标题栏上左键双击才会在最大化与普通状态之间切换。清除该标志也会禁止通过双击还原已最大化的窗口。Quick 窗口的 `flags` 遵循相同规则。该规则不阻止应用代码或自定义按钮处理函数直接修改窗口状态。
+
+macOS 自定义标题栏采用上述 QWindowKit 策略，不读取“桌面与程序坞”中原生标题栏双击操作的偏好设置。原生红绿灯按钮与此自定义标题栏行为相互独立。
+
 固定大小窗口：
 
 ```cpp
