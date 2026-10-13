@@ -38,6 +38,14 @@ namespace {
         QCoreApplication::sendEvent(window, &event);
     }
 
+    // Returns the window y coordinate after a release. The release keeps the grab point, the
+    // cursor offset within the window at the start of the drag, at least 16 pixels inside the
+    // available area of the screen. The tests keep the grab point horizontally inside that area.
+    int reachableY(const QWindow &window, int y, const QPoint &cursor, const QPoint &origin) {
+        const int grabY = qBound(0, cursor.y() - origin.y(), window.height() - 1);
+        return qMax(y, window.screen()->availableGeometry().top() + 16 - grabY);
+    }
+
     template <typename T>
     int childCount(QWindow *window) {
         int count = 0;
@@ -50,7 +58,7 @@ namespace {
 class SystemWindowTest : public QObject {
     Q_OBJECT
 private Q_SLOTS:
-    void moveFollowsCursorAndClampsTopOnRelease() {
+    void moveFollowsCursorAndKeepsGrabReachableOnRelease() {
         QWindow window;
         window.setGeometry(100, 200, 300, 150);
         PassedEvents passed(&window);
@@ -66,33 +74,37 @@ private Q_SLOTS:
         QVERIFY(passed.types.isEmpty()); // Moves are consumed while dragging.
 
         sendMouse(&window, QEvent::MouseButtonRelease, cursor + QPoint(-20, -250));
-        QCOMPARE(window.position(), QPoint(80, 0)); // A title bar above the screen is unreachable.
+        // A title bar above the screen is unreachable. The release moves it back down.
+        const QPoint released(80, reachableY(window, -50, cursor, QPoint(100, 200)));
+        QVERIFY(released.y() > -50);
+        QCOMPARE(window.position(), released);
         QCOMPARE(passed.types, QList<QEvent::Type>({QEvent::MouseButtonRelease}));
 
         // The operation is complete: later moves reach the window unfiltered.
         sendMouse(&window, QEvent::MouseMove, cursor + QPoint(500, 500));
         QCOMPARE(passed.types.last(), QEvent::MouseMove);
-        QCOMPARE(window.position(), QPoint(80, 0));
+        QCOMPARE(window.position(), released);
         QVERIFY(manipulator);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!manipulator);
     }
 
-    void releaseKeepsNonNegativePosition() {
+    void releaseKeepsGrabPointReachable() {
         QWindow window;
         window.setGeometry(100, 200, 300, 150);
         const QPoint cursor = QCursor::pos();
         std::ignore = new QWK::WindowMoveManipulator(&window);
         sendMouse(&window, QEvent::MouseMove, cursor + QPoint(5, -200));
         sendMouse(&window, QEvent::MouseButtonRelease, cursor + QPoint(5, -200));
-        QCOMPARE(window.position(), QPoint(105, 0));
+        QCOMPARE(window.position(), QPoint(105, reachableY(window, 0, cursor, QPoint(100, 200))));
 
-        window.setPosition(10, 20);
+        // A reachable position remains unchanged.
+        window.setPosition(110, 120);
         const QPoint second = QCursor::pos();
         std::ignore = new QWK::WindowMoveManipulator(&window);
         sendMouse(&window, QEvent::MouseMove, second + QPoint(1, 2));
         sendMouse(&window, QEvent::MouseButtonRelease, second + QPoint(1, 2));
-        QCOMPARE(window.position(), QPoint(11, 22));
+        QCOMPARE(window.position(), QPoint(111, 122));
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QCOMPARE(childCount<QWK::WindowMoveManipulator>(&window), 0);
     }
