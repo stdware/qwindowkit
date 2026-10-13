@@ -38,7 +38,7 @@ namespace QWK {
     }
 
     void SystemButtonAreaItemHandler::updateSystemButtonArea() {
-        ctx->virtual_hook(AbstractWindowContext::SystemButtonAreaChangedHook, nullptr);
+        ctx->updateSystemButtonArea();
     }
 
     QQuickItem *QuickWindowAgent::systemButtonArea() const {

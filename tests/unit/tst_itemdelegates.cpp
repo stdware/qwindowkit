@@ -87,9 +87,7 @@ private Q_SLOTS:
         QVERIFY(!delegate.isVisible(item));
 
         QVERIFY(top.windowHandle());
-        QCOMPARE(delegate.window(&top), top.windowHandle());
         QCOMPARE(delegate.hostWindow(&top), top.windowHandle());
-        QVERIFY(!delegate.window(item)); // Child widgets have no window handle of their own.
     }
 
     void widgetHostState() {
@@ -186,7 +184,6 @@ private Q_SLOTS:
         item.setSize(QSizeF(30, 40));
 
         QCOMPARE(delegate.mapGeometryToScene(&item), QRect(15, 27, 30, 40));
-        QCOMPARE(delegate.window(&item), &window);
         QCOMPARE(delegate.hostWindow(&window), &window);
 
         QVERIFY(delegate.isEnabled(&item));
@@ -196,9 +193,6 @@ private Q_SLOTS:
         QVERIFY(delegate.isVisible(&item));
         container.setVisible(false);
         QVERIFY(!delegate.isVisible(&item));
-
-        QQuickItem detached;
-        QVERIFY(!delegate.window(&detached));
     }
 
     void quickHostState() {

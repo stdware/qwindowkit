@@ -763,122 +763,92 @@ namespace QWK {
         return QStringLiteral("win32");
     }
 
-    void Win32WindowContext::virtual_hook(int id, void *data) {
-        switch (id) {
-            case RaiseWindowHook: {
-                if (!m_windowId)
-                    return;
-                m_delegate->setWindowVisible(m_host, true);
-                const auto hwnd = reinterpret_cast<HWND>(m_windowId);
-                bringWindowToFront(hwnd);
-                return;
-            }
+    void Win32WindowContext::raiseWindow() {
+        if (!m_windowId)
+            return;
+        m_delegate->setWindowVisible(m_host, true);
+        const auto hwnd = reinterpret_cast<HWND>(m_windowId);
+        bringWindowToFront(hwnd);
+    }
 
-            case ShowSystemMenuHook: {
-                if (!m_windowId)
-                    return;
-                const auto &pos = *static_cast<const QPoint *>(data);
-                auto hWnd = reinterpret_cast<HWND>(m_windowId);
+    void Win32WindowContext::showSystemMenu(const QPoint &pos) {
+        if (!m_windowId)
+            return;
+        auto hWnd = reinterpret_cast<HWND>(m_windowId);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-                const QPoint nativeGlobalPos =
-                    QHighDpi::toNativeGlobalPosition(pos, m_windowHandle.data());
+        const QPoint nativeGlobalPos = QHighDpi::toNativeGlobalPosition(pos, m_windowHandle.data());
 #else
-                const QPoint nativeGlobalPos = QHighDpi::toNativePixels(pos, m_windowHandle.data());
+        const QPoint nativeGlobalPos = QHighDpi::toNativePixels(pos, m_windowHandle.data());
 #endif
-                std::ignore = showSystemMenu_sys(hWnd, qpoint2point(nativeGlobalPos), false,
-                                                 isHostSizeFixed());
-                return;
-            }
-
-            case DefaultColorsHook: {
-                auto &map = *static_cast<QMap<QString, QColor> *>(data);
-                map.clear();
-                map.insert(QStringLiteral("activeLight"), kWindowsColorSet.activeLight);
-                map.insert(QStringLiteral("activeDark"), kWindowsColorSet.activeDark);
-                map.insert(QStringLiteral("inactiveLight"), kWindowsColorSet.inactiveLight);
-                map.insert(QStringLiteral("inactiveDark"), kWindowsColorSet.inactiveDark);
-                return;
-            }
+        std::ignore =
+            showSystemMenu_sys(hWnd, qpoint2point(nativeGlobalPos), false, isHostSizeFixed());
+    }
 
 #if QWINDOWKIT_CONFIG(ENABLE_WINDOWS_SYSTEM_BORDERS)
-            // ### FIXME: May be deprecated
-            case DrawWindows10BorderHook_Emulated: {
-                if (!m_windowId)
-                    return;
+    // ### FIXME: May be deprecated
+    void Win32WindowContext::drawWindows10BorderEmulated(QPainter *painter, const QRect &rect) {
+        Q_UNUSED(rect)
+        if (!m_windowId)
+            return;
 
-                auto args = static_cast<void **>(data);
-                auto &painter = *static_cast<QPainter *>(args[0]);
-                const auto &rect = *static_cast<const QRect *>(args[1]);
-                const auto &region = *static_cast<const QRegion *>(args[2]);
-                const auto hwnd = reinterpret_cast<HWND>(m_windowId);
+        const auto hwnd = reinterpret_cast<HWND>(m_windowId);
 
-                QPen pen;
+        QPen pen;
 #  if QT_VERSION_MAJOR < 6
-                pen.setWidth(1);
+        pen.setWidth(1);
 #  else
-                pen.setWidthF(1 / m_windowHandle->devicePixelRatio()); // why 0.25?
+        pen.setWidthF(1 / m_windowHandle->devicePixelRatio()); // why 0.25?
 #  endif
 
-                const bool dark = isDarkThemeActive() && isDarkWindowFrameEnabled(hwnd);
-                if (m_delegate->isWindowActive(m_host)) {
-                    if (isWindowFrameBorderColorized()) {
-                        pen.setColor(getAccentColor());
-                    } else {
-                        static QColor frameBorderActiveColorLight(kWindowsColorSet.activeLight);
-                        static QColor frameBorderActiveColorDark(kWindowsColorSet.activeDark);
-                        pen.setColor(dark ? frameBorderActiveColorDark
-                                          : frameBorderActiveColorLight);
-                    }
-                } else {
-                    static QColor frameBorderInactiveColorLight(kWindowsColorSet.inactiveLight);
-                    static QColor frameBorderInactiveColorDark(kWindowsColorSet.inactiveDark);
-                    pen.setColor(dark ? frameBorderInactiveColorDark
-                                      : frameBorderInactiveColorLight);
-                }
-                painter.save();
-
-                // We need antialiasing to give us better result.
-                painter.setRenderHint(QPainter::Antialiasing);
-
-                painter.setPen(pen);
-                painter.drawLine(QLine{
-                    QPoint{0,                       0},
-                    QPoint{m_windowHandle->width(), 0}
-                });
-                painter.restore();
-                return;
+        const bool dark = isDarkThemeActive() && isDarkWindowFrameEnabled(hwnd);
+        if (m_delegate->isWindowActive(m_host)) {
+            if (isWindowFrameBorderColorized()) {
+                pen.setColor(getAccentColor());
+            } else {
+                static QColor frameBorderActiveColorLight(kWindowsColorSet.activeLight);
+                static QColor frameBorderActiveColorDark(kWindowsColorSet.activeDark);
+                pen.setColor(dark ? frameBorderActiveColorDark : frameBorderActiveColorLight);
             }
-
-            case DrawWindows10BorderHook_Native: {
-                if (!m_windowId)
-                    return;
-
-                // https://github.com/microsoft/terminal/blob/71a6f26e6ece656084e87de1a528c4a8072eeabd/src/cascadia/WindowsTerminal/NonClientIslandWindow.cpp#L1025
-                // https://docs.microsoft.com/en-us/windows/win32/dwm/customframe#extending-the-client-frame
-                // Draw a black rectangle to make Windows native top border show
-
-                auto hWnd = reinterpret_cast<HWND>(m_windowId);
-                HDC hdc = ::GetDC(hWnd);
-                RECT windowRect{};
-                ::GetClientRect(hWnd, &windowRect);
-                RECT rcTopBorder = {
-                    0,
-                    0,
-                    RECT_WIDTH(windowRect),
-                    1,
-                };
-                ::FillRect(hdc, &rcTopBorder,
-                           reinterpret_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
-                ::ReleaseDC(hWnd, hdc);
-                return;
-            }
-#endif
-
-            default:
-                break;
+        } else {
+            static QColor frameBorderInactiveColorLight(kWindowsColorSet.inactiveLight);
+            static QColor frameBorderInactiveColorDark(kWindowsColorSet.inactiveDark);
+            pen.setColor(dark ? frameBorderInactiveColorDark : frameBorderInactiveColorLight);
         }
-        AbstractWindowContext::virtual_hook(id, data);
+        painter->save();
+
+        // We need antialiasing to give us better result.
+        painter->setRenderHint(QPainter::Antialiasing);
+
+        painter->setPen(pen);
+        painter->drawLine(QLine{
+            QPoint{0,                       0},
+            QPoint{m_windowHandle->width(), 0}
+        });
+        painter->restore();
     }
+
+    void Win32WindowContext::drawWindows10BorderNative() {
+        if (!m_windowId)
+            return;
+
+        // https://github.com/microsoft/terminal/blob/71a6f26e6ece656084e87de1a528c4a8072eeabd/src/cascadia/WindowsTerminal/NonClientIslandWindow.cpp#L1025
+        // https://docs.microsoft.com/en-us/windows/win32/dwm/customframe#extending-the-client-frame
+        // Draw a black rectangle to make Windows native top border show
+
+        auto hWnd = reinterpret_cast<HWND>(m_windowId);
+        HDC hdc = ::GetDC(hWnd);
+        RECT windowRect{};
+        ::GetClientRect(hWnd, &windowRect);
+        RECT rcTopBorder = {
+            0,
+            0,
+            RECT_WIDTH(windowRect),
+            1,
+        };
+        ::FillRect(hdc, &rcTopBorder, reinterpret_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
+        ::ReleaseDC(hWnd, hdc);
+    }
+#endif
 
     QVariant Win32WindowContext::windowAttribute(const QString &key) const {
         if (key == QStringLiteral("window-rect")) {

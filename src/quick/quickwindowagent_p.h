@@ -28,11 +28,6 @@ namespace QWK {
         QuickWindowAgentPrivate();
         ~QuickWindowAgentPrivate() override;
 
-        void init();
-
-        // Host
-        QQuickWindow *hostWindow{};
-
 #ifdef Q_OS_MAC
         QPointer<QQuickItem> systemButtonAreaItem;
         std::unique_ptr<QObject> systemButtonAreaItemHandler;

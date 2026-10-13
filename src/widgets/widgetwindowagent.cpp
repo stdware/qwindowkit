@@ -25,9 +25,6 @@ namespace QWK {
 
     WidgetWindowAgentPrivate::~WidgetWindowAgentPrivate() = default;
 
-    void WidgetWindowAgentPrivate::init() {
-    }
-
     /*!
         Constructs a widget agent, it's better to set the widget to setup as \a parent.
     */
@@ -58,7 +55,7 @@ namespace QWK {
 #endif
 
         Q_D(WidgetWindowAgent);
-        if (d->hostWidget) {
+        if (d->context) {
             return false;
         }
 
@@ -71,7 +68,6 @@ namespace QWK {
         // w->setAttribute(Qt::WA_NativeWindow); // ### FIXME: Check
 
         d->setup(w, new WidgetItemDelegate());
-        d->hostWidget = w;
 
 #ifdef Q_OS_MAC
         d->setupCocoaWindow();
@@ -149,7 +145,6 @@ namespace QWK {
     */
     WidgetWindowAgent::WidgetWindowAgent(WidgetWindowAgentPrivate &d, QObject *parent)
         : WindowAgentBase(d, parent) {
-        d.init();
     }
 
     /*!

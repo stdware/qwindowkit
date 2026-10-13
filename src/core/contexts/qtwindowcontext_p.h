@@ -25,7 +25,6 @@ namespace QWK {
         ~QtWindowContext() override;
 
         QString key() const override;
-        void virtual_hook(int id, void *data) override;
 
     protected:
         void winIdChanged(WId winId, WId oldWinId) override;

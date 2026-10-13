@@ -25,7 +25,7 @@ namespace {
     public:
         static inline UnitContext *last = nullptr;
         static inline QString nextKey;
-        QList<int> hooks;
+        QStringList hooks;
         QList<QPoint> menus;
         const QString keyValue = nextKey;
 
@@ -39,11 +39,21 @@ namespace {
         QString key() const override {
             return keyValue;
         }
-        void virtual_hook(int id, void *data) override {
-            hooks.append(id);
-            if (id == ShowSystemMenuHook)
-                menus.append(*static_cast<const QPoint *>(data));
+        void centralizeWindow() override {
+            hooks.append("centralize");
         }
+        void raiseWindow() override {
+            hooks.append("raise");
+        }
+        void showSystemMenu(const QPoint &pos) override {
+            hooks.append("menu");
+            menus.append(pos);
+        }
+#ifdef Q_OS_MACOS
+        void updateSystemButtonArea() override {
+            hooks.append("system-button-area");
+        }
+#endif
 
     protected:
         void winIdChanged(WId, WId) override {}
@@ -122,14 +132,39 @@ private Q_SLOTS:
             using Item = std::remove_pointer_t<decltype(agent.titleBar())>;
             Window other;
             Item title;
+#if defined(QT_NO_DEBUG) && !defined(QT_FORCE_ASSERTS)
+            // Debug builds intentionally assert on invalid input.
+            QVERIFY(!agent.setup(nullptr));
+#endif
             QVERIFY(agent.setup(&window));
             QVERIFY(!agent.titleBar());
             agent.setTitleBar(&title);
             QVERIFY(!agent.setup(&window));
             QVERIFY(!agent.setup(&other));
+#if defined(QT_NO_DEBUG) && !defined(QT_FORCE_ASSERTS)
+            QVERIFY(!agent.setup(nullptr));
+#endif
             QCOMPARE(agent.titleBar(), &title);
             QVERIFY(!window.isVisible());
             QVERIFY(!other.isVisible());
+        });
+    }
+
+    void setupAfterHostDestruction_data() { agentRows(); }
+    void setupAfterHostDestruction() {
+        QFETCH(bool, quick);
+        withAgent(quick, [](auto &replacement, auto &agent) {
+            using Window = std::decay_t<decltype(replacement)>;
+            using Item = std::remove_pointer_t<decltype(agent.titleBar())>;
+            auto host = std::make_unique<Window>();
+            Item title;
+            QVERIFY(agent.setup(host.get()));
+            agent.setTitleBar(&title);
+            host.reset();
+            // Setup stays single-use even when the original host is gone.
+            QVERIFY(!agent.setup(&replacement));
+            QCOMPARE(agent.titleBar(), &title);
+            QVERIFY(!replacement.isVisible());
         });
     }
 
@@ -171,9 +206,7 @@ private Q_SLOTS:
             agent.centralize();
             agent.raise();
             agent.showSystemMenu(QPoint(7, 9));
-            QCOMPARE(ctx->hooks, QList<int>({QWK::AbstractWindowContext::CentralizeHook,
-                                             QWK::AbstractWindowContext::RaiseWindowHook,
-                                             QWK::AbstractWindowContext::ShowSystemMenuHook}));
+            QCOMPARE(ctx->hooks, QStringList({"centralize", "raise", "menu"}));
             QCOMPARE(ctx->menus, QList<QPoint>({QPoint(7, 9)}));
             QVERIFY(!window.isVisible());
         });
@@ -306,7 +339,7 @@ private Q_SLOTS:
 
 #if defined(Q_OS_MACOS) && defined(TEST_WIDGETS)
     void widgetSystemButtonArea() {
-        constexpr int changed = QWK::AbstractWindowContext::SystemButtonAreaChangedHook;
+        const QString changed = QStringLiteral("system-button-area");
         QWidget window;
         window.resize(400, 300);
         QWidget title(&window);
@@ -326,13 +359,13 @@ private Q_SLOTS:
         QVERIFY(!agent.systemButtonAreaCallback()); // Hidden while an area widget is set.
         QVERIFY(ctx->systemButtonAreaCallback());
         QCOMPARE(ctx->systemButtonAreaCallback()(QSize()), QRect(10, 5, 60, 20));
-        QCOMPARE(ctx->hooks, QList<int>({changed}));
+        QCOMPARE(ctx->hooks, QStringList({changed}));
 
         agent.setSystemButtonArea(area);
         QCOMPARE(ctx->hooks.size(), 1);
         area->move(20, 6);
         area->resize(70, 22);
-        QCOMPARE(ctx->hooks, QList<int>({changed, changed, changed}));
+        QCOMPARE(ctx->hooks, QStringList({changed, changed, changed}));
         QCOMPARE(ctx->systemButtonAreaCallback()(QSize()), QRect(20, 6, 70, 22));
 
         delete area;
@@ -341,7 +374,7 @@ private Q_SLOTS:
         // The destroyed area still has a registered handler; clearing the area removes it.
         ctx->hooks.clear();
         agent.setSystemButtonArea(nullptr);
-        QCOMPARE(ctx->hooks, QList<int>({changed}));
+        QCOMPARE(ctx->hooks, QStringList({changed}));
         agent.setSystemButtonArea(nullptr);
         QCOMPARE(ctx->hooks.size(), 1);
 
@@ -431,7 +464,7 @@ private Q_SLOTS:
 
 #if defined(Q_OS_MACOS) && defined(TEST_QUICK)
     void quickSystemButtonArea() {
-        constexpr int changed = QWK::AbstractWindowContext::SystemButtonAreaChangedHook;
+        const QString changed = QStringLiteral("system-button-area");
         QQuickWindow window;
         QQuickItem title(window.contentItem());
         title.setSize(QSizeF(400, 40));
@@ -448,7 +481,7 @@ private Q_SLOTS:
         QCOMPARE(agent.systemButtonArea(), area);
         QVERIFY(!agent.systemButtonAreaCallback());
         QCOMPARE(ctx->systemButtonAreaCallback()(QSize()), QRect(10, 5, 60, 20));
-        QCOMPARE(ctx->hooks, QList<int>({changed}));
+        QCOMPARE(ctx->hooks, QStringList({changed}));
 
         area->setX(20);
         area->setY(6);
@@ -463,7 +496,7 @@ private Q_SLOTS:
         QVERIFY(!ctx->systemButtonAreaCallback());
         ctx->hooks.clear();
         agent.setSystemButtonArea(nullptr);
-        QCOMPARE(ctx->hooks, QList<int>({changed}));
+        QCOMPARE(ctx->hooks, QStringList({changed}));
 
         QQuickItem replacement(&title);
         agent.setSystemButtonArea(&replacement);

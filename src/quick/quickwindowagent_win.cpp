@@ -200,7 +200,8 @@ namespace QWK {
         // Install painting hook
         auto ctx = context.get();
         if (ctx->windowAttribute(QStringLiteral("win10-border-needed")).toBool()) {
-            win10BorderItem = new BorderItem(hostWindow->contentItem(), ctx);
+            auto window = static_cast<QQuickWindow *>(ctx->host());
+            win10BorderItem = new BorderItem(window->contentItem(), ctx);
         }
     }
 #endif

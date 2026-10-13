@@ -197,7 +197,8 @@ namespace QWK {
         if (qEnvironmentVariableIntValue("QWK_DISABLE_SAFE_AREA_WORKAROUND"))
             return;
         if (context->key() == QStringLiteral("cocoa"))
-            safeAreaHandler = std::make_unique<CocoaWidgetSafeAreaHandler>(hostWidget);
+            safeAreaHandler = std::make_unique<CocoaWidgetSafeAreaHandler>(
+                static_cast<QWidget *>(context->host()));
     }
 
     void WidgetWindowAgentPrivate::updateCocoaTitleBar() {
@@ -229,7 +230,7 @@ namespace QWK {
             switch (event->type()) {
                 case QEvent::Move:
                 case QEvent::Resize: {
-                    ctx->virtual_hook(AbstractWindowContext::SystemButtonAreaChangedHook, nullptr);
+                    ctx->updateSystemButtonArea();
                     break;
                 }
 

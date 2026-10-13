@@ -26,11 +26,17 @@ namespace {
         QStringList rejectedKeys;
         QList<QPair<WId, WId>> handles;
         QStringList sequence;
-        QList<int> hooks;
-        void virtual_hook(int id, void *data) override {
-            hooks.append(id);
-            AbstractWindowContext::virtual_hook(id, data);
+        QStringList platformCalls;
+        void showSystemMenu(const QPoint &pos) override {
+            platformCalls.append("menu");
+            AbstractWindowContext::showSystemMenu(pos);
         }
+#ifdef Q_OS_MACOS
+        void updateSystemButtonArea() override {
+            platformCalls.append("system-button-area");
+            AbstractWindowContext::updateSystemButtonArea();
+        }
+#endif
         QStringList keys() const {
             QStringList result;
             for (const auto &call : calls)
@@ -113,7 +119,7 @@ private Q_SLOTS:
         Fixture f;
         f.changeHandle(1);
         f.delegate->state = Qt::WindowStates(initial);
-        f.context.virtual_hook(Context::RaiseWindowHook, nullptr);
+        f.context.raiseWindow();
         QCOMPARE(int(f.delegate->state), expected);
         QCOMPARE(f.delegate->operations, restored ? QStringList({"show", "state", "raise"})
                                                  : QStringList({"show", "raise"}));
@@ -124,8 +130,8 @@ private Q_SLOTS:
         Fixture f;
         f.delegate->state = Qt::WindowMinimized;
         const auto geometry = f.delegate->geometry;
-        f.context.virtual_hook(Context::RaiseWindowHook, nullptr);
-        f.context.virtual_hook(Context::CentralizeHook, nullptr);
+        f.context.raiseWindow();
+        f.context.centralizeWindow();
         QVERIFY(f.delegate->operations.isEmpty());
         QCOMPARE(f.delegate->state, Qt::WindowStates(Qt::WindowMinimized));
         QCOMPARE(f.delegate->geometry, geometry);
@@ -139,7 +145,7 @@ private Q_SLOTS:
         const auto screen = f.window.screen()->geometry();
         expected.moveTopLeft(screen.topLeft() + QPoint((screen.width() - expected.width()) / 2,
                                                       (screen.height() - expected.height()) / 2));
-        f.context.virtual_hook(Context::CentralizeHook, nullptr);
+        f.context.centralizeWindow();
         QCOMPARE(f.delegate->geometry, expected);
         QCOMPARE(f.delegate->operations, QStringList({"geometry"}));
         QVERIFY(!f.window.isVisible());
@@ -445,10 +451,10 @@ private Q_SLOTS:
         QVERIFY(f.context.isHitTestVisible(&first));
     }
 
-    void systemMenuUsesPlatformHook() {
+    void systemMenuIsPlatformOperation() {
         Fixture f;
         f.context.showSystemMenu(QPoint(3, 4));
-        QCOMPARE(f.context.hooks, QList<int>({Context::ShowSystemMenuHook}));
+        QCOMPARE(f.context.platformCalls, QStringList({"menu"}));
         QVERIFY(f.delegate->operations.isEmpty()); // The base context has no system menu.
         QCOMPARE(f.context.key(), QString());
     }
@@ -460,10 +466,10 @@ private Q_SLOTS:
         f.context.setSystemButtonAreaCallback([](const QSize &size) {
             return QRect(QPoint(5, 6), size);
         });
-        QCOMPARE(f.context.hooks, QList<int>({Context::SystemButtonAreaChangedHook}));
+        QCOMPARE(f.context.platformCalls, QStringList({"system-button-area"}));
         QCOMPARE(f.context.systemButtonAreaCallback()(QSize(7, 8)), QRect(5, 6, 7, 8));
         f.context.setSystemButtonAreaCallback({});
-        QCOMPARE(f.context.hooks.size(), 2);
+        QCOMPARE(f.context.platformCalls.size(), 2);
         QVERIFY(!f.context.systemButtonAreaCallback());
     }
 #endif

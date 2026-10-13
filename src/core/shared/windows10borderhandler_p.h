@@ -48,17 +48,11 @@ namespace QWK {
         }
 
         inline void drawBorderEmulated(QPainter *painter, const QRect &rect) {
-            QRegion region(rect);
-            void *args[] = {
-                painter,
-                const_cast<QRect *>(&rect),
-                &region,
-            };
-            ctx->virtual_hook(AbstractWindowContext::DrawWindows10BorderHook_Emulated, args);
+            ctx->drawWindows10BorderEmulated(painter, rect);
         }
 
         inline void drawBorderNative() {
-            ctx->virtual_hook(AbstractWindowContext::DrawWindows10BorderHook_Native, nullptr);
+            ctx->drawWindows10BorderNative();
         }
 
         inline int borderThickness() const {

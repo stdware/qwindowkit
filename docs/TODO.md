@@ -36,9 +36,6 @@ Known defects on `main` are deliberately not asserted by the tests, because an a
 - `QuickItemDelegate::mapGeometryToScene()` maps the item origin to the scene but keeps the untransformed item size, therefore scaled or rotated items have a wrong hit-test rectangle. The `safe-fixes` branch fixes this in `0032de2`.
 - The Quick system button area is not updated if an ancestor item moves, because only the area item itself is observed. The `safe-fixes` branch fixes this in `8cd738b`.
 - `notifyAllStyleAgents()` in `styleagent_mac.mm` iterates the agent registry while a signal receiver may destroy an agent, and it calls `notifyAccentColorChanged()` on an agent that the theme signal may already have destroyed. The `safe-fixes` branch fixes this in `551a97e`.
-
-`AbstractWindowContext::DefaultColorsHook` has no caller and is not tested. Its colors are converted through `QColor(QRgb)`, which discards the alpha channel. The `safe-fixes` branch removes the hook in `0aefde1`.
-
 ## Documentation install ignores `DESTDIR`
 
 **File:** `cmake/AddDoxygenDocs.cmake`

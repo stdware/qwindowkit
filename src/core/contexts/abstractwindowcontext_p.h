@@ -30,6 +30,10 @@
 #include <QWKCore/private/windowitemdelegate_p.h>
 #include <QWKCore/private/winidchangeeventfilter_p.h>
 
+QT_BEGIN_NAMESPACE
+class QPainter;
+QT_END_NAMESPACE
+
 namespace QWK {
 
     class QWK_CORE_EXPORT AbstractWindowContext : public QObject,
@@ -71,18 +75,17 @@ namespace QWK {
 
         virtual QString key() const;
 
-        enum WindowContextHook {
-            CentralizeHook = 1,
-            RaiseWindowHook,
-            ShowSystemMenuHook,
-            DefaultColorsHook,
-            DrawWindows10BorderHook_Emulated, // Only works on Windows 10, emulated workaround
-            DrawWindows10BorderHook_Native,   // Only works on Windows 10, native workaround
-            SystemButtonAreaChangedHook,      // Only works on Mac
-        };
-        virtual void virtual_hook(int id, void *data);
-
-        void showSystemMenu(const QPoint &pos);
+        virtual void centralizeWindow();
+        virtual void raiseWindow();
+        virtual void showSystemMenu(const QPoint &pos);
+#ifdef Q_OS_MAC
+        virtual void updateSystemButtonArea();
+#endif
+#ifdef Q_OS_WINDOWS
+        // Workarounds for the missing top border on Windows 10.
+        virtual void drawWindows10BorderEmulated(QPainter *painter, const QRect &rect);
+        virtual void drawWindows10BorderNative();
+#endif
         void notifyWinIdChange();
 
         virtual QVariant windowAttribute(const QString &key) const;
