@@ -206,12 +206,11 @@ namespace QWK {
         return {};
     }
 
-    void AbstractWindowContext::drawWindows10BorderEmulated(QPainter *painter, const QRect &rect) {
-        Q_UNUSED(painter)
-        Q_UNUSED(rect)
+    void AbstractWindowContext::drawWindows10BorderNative() {
     }
 
-    void AbstractWindowContext::drawWindows10BorderNative() {
+    void AbstractWindowContext::setWindows10BorderActive(bool active) {
+        Q_UNUSED(active)
     }
 #endif
 

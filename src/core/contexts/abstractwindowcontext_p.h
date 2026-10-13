@@ -31,10 +31,6 @@
 #include <QWKCore/private/windowitemdelegate_p.h>
 #include <QWKCore/private/winidchangeeventfilter_p.h>
 
-QT_BEGIN_NAMESPACE
-class QPainter;
-QT_END_NAMESPACE
-
 namespace QWK {
 
     class QWK_CORE_EXPORT AbstractWindowContext : public QObject,
@@ -89,8 +85,10 @@ namespace QWK {
         // Workarounds for the missing top border on Windows 10.
         // Returns the border color, queried on the GUI thread, or an invalid color if absent.
         virtual QColor windows10BorderColor() const;
-        virtual void drawWindows10BorderEmulated(QPainter *painter, const QRect &rect);
         virtual void drawWindows10BorderNative();
+        // Applies temporary DWM margins for the activation state without changing the cached
+        // extra-margins attribute.
+        virtual void setWindows10BorderActive(bool active);
 #endif
         void notifyWinIdChange();
 

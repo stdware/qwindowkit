@@ -41,8 +41,8 @@ namespace QWK {
         void showSystemMenu(const QPoint &pos) override;
 #if QWINDOWKIT_CONFIG(ENABLE_WINDOWS_SYSTEM_BORDERS)
         QColor windows10BorderColor() const override;
-        void drawWindows10BorderEmulated(QPainter *painter, const QRect &rect) override;
         void drawWindows10BorderNative() override;
+        void setWindows10BorderActive(bool active) override;
 #endif
 
         QVariant windowAttribute(const QString &key) const override;
@@ -51,6 +51,8 @@ namespace QWK {
         void winIdChanged(WId winId, WId oldWinId) override;
         bool windowAttributeChanged(const QString &key, const QVariant &attribute,
                                     const QVariant &oldAttribute) override;
+        QMargins effectiveExtraMargins(QMargins margins) const;
+        virtual bool extendFrameMargins(const QMargins &margins);
 
     public:
         bool windowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam, LRESULT *result);
@@ -86,6 +88,7 @@ namespace QWK {
 
         // Attributes
         bool noSystemMenu = false;
+        bool windows10BorderInactive = false;
 
         // Native HWNDs can be recreated while the logical QWindow stays alive. Keep the last
         // stable native frame rect so we can prevent Qt's recreate path from applying a stale
