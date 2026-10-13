@@ -41,6 +41,7 @@ else()
 endif()
 
 qwk_add_unit_test(tst_eventdispatch core.eventdispatch.unit 30)
+qwk_add_unit_test(tst_screenrectcallback core.screenrectcallback.unit 10)
 qwk_add_unit_test(tst_dispatchlifetime core.dispatchlifetime.unit 10)
 qwk_add_unit_test(tst_objecteventfilters core.objecteventfilters.unit 8)
 math(EXPR _context_passes "65 + ${_mac_context_passes}")
@@ -116,6 +117,16 @@ if(QWINDOWKIT_BUILD_WIDGETS OR QWINDOWKIT_BUILD_QUICK)
         # Bounding rectangles and hit tests of transformed items in item-local coordinates.
         qwk_add_unit_test(tst_quickgeometry quick.geometry.unit 14)
         target_link_libraries(tst_quickgeometry PRIVATE QWKQuick)
+
+        # The private observer of the macOS system button area is platform independent. Shared
+        # builds compile it into the test because QWKQuick does not export it.
+        qwk_add_unit_test(tst_quicksystembuttonarea quick.systembuttonarea.component 29)
+        set_tests_properties(quick.systembuttonarea.component PROPERTIES LABELS "component;fast")
+        target_link_libraries(tst_quicksystembuttonarea PRIVATE QWKQuick Qt${QT_VERSION_MAJOR}::Qml)
+        if(NOT QWINDOWKIT_BUILD_STATIC)
+            target_sources(tst_quicksystembuttonarea PRIVATE
+                ../../src/quick/quicksystembuttonarea.cpp ../../src/quick/quicksystembuttonarea_p.h)
+        endif()
 
         # Numeric system button roles through the real QML module and agent.
         qwk_add_unit_test(tst_systembuttons quick.systembuttons.unit 13)

@@ -3,49 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "quickwindowagent_p.h"
+#include "quicksystembuttonarea_p.h"
 
 namespace QWK {
-
-    class SystemButtonAreaItemHandler : public QObject {
-    public:
-        SystemButtonAreaItemHandler(QQuickItem *item, AbstractWindowContext *ctx,
-                                    QObject *parent = nullptr);
-        ~SystemButtonAreaItemHandler() override = default;
-
-        void updateSystemButtonArea();
-
-    protected:
-        AbstractWindowContext *ctx;
-    };
-
-    SystemButtonAreaItemHandler::SystemButtonAreaItemHandler(QQuickItem *item,
-                                                             AbstractWindowContext *ctx,
-                                                             QObject *parent)
-        : QObject(parent), ctx(ctx) {
-        connect(item, &QQuickItem::xChanged, this,
-                &SystemButtonAreaItemHandler::updateSystemButtonArea);
-        connect(item, &QQuickItem::yChanged, this,
-                &SystemButtonAreaItemHandler::updateSystemButtonArea);
-        connect(item, &QQuickItem::widthChanged, this,
-                &SystemButtonAreaItemHandler::updateSystemButtonArea);
-        connect(item, &QQuickItem::heightChanged, this,
-                &SystemButtonAreaItemHandler::updateSystemButtonArea);
-        connect(item, &QQuickItem::scaleChanged, this,
-                &SystemButtonAreaItemHandler::updateSystemButtonArea);
-        connect(item, &QQuickItem::rotationChanged, this,
-                &SystemButtonAreaItemHandler::updateSystemButtonArea);
-        connect(item, &QQuickItem::transformOriginChanged, this,
-                &SystemButtonAreaItemHandler::updateSystemButtonArea);
-
-        connect(item, &QObject::destroyed, this, [ctx] { ctx->setSystemButtonAreaCallback({}); });
-        ctx->setSystemButtonAreaCallback([area = QPointer<QQuickItem>(item)](const QSize &) {
-            return area ? area->mapRectToScene(QRectF(QPointF(), area->size())).toRect() : QRect();
-        });
-    }
-
-    void SystemButtonAreaItemHandler::updateSystemButtonArea() {
-        ctx->updateSystemButtonArea();
-    }
 
     QQuickItem *QuickWindowAgent::systemButtonArea() const {
         Q_D(const QuickWindowAgent);
@@ -59,13 +19,31 @@ namespace QWK {
             return;
 
         auto ctx = d->context.get();
+        // QPointer is already null during destroyed(); still retire the old registration
+        // before installing another area or a custom callback.
+        d->systemButtonAreaItemHandler.reset();
         d->systemButtonAreaItem = item;
         if (!item) {
-            d->systemButtonAreaItemHandler.reset();
             ctx->setSystemButtonAreaCallback({});
             return;
         }
-        d->systemButtonAreaItemHandler = std::make_unique<SystemButtonAreaItemHandler>(item, ctx);
+        auto handler = new QuickSystemButtonArea(item);
+        d->systemButtonAreaItemHandler.reset(handler);
+        const QPointer<AbstractWindowContext> context(ctx);
+        connect(handler, &QuickSystemButtonArea::changed, ctx,
+                [context, area = QPointer<QuickSystemButtonArea>(handler)] {
+                    if (!context || !area)
+                        return;
+                    if (!area->item()) {
+                        context->setSystemButtonAreaCallback({});
+                        return;
+                    }
+                    context->updateSystemButtonArea();
+                });
+        ctx->setSystemButtonAreaCallback(
+            [context, area = QPointer<QuickSystemButtonArea>(handler)](const QSize &) {
+                return context && area ? area->sceneRect(context->window()) : QRect();
+            });
     }
 
     ScreenRectCallback QuickWindowAgent::systemButtonAreaCallback() const {

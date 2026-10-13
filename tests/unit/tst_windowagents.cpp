@@ -634,17 +634,21 @@ private Q_SLOTS:
         QCOMPARE(ctx->systemButtonAreaCallback()(QSize()), QRect(10, 5, 60, 20));
         QCOMPARE(ctx->hooks, QStringList({changed}));
 
+        // Geometry changes within one event loop iteration produce one deferred notification.
         area->setX(20);
         area->setY(6);
         area->setWidth(70);
         area->setHeight(22);
-        QCOMPARE(ctx->hooks.size(), 5);
+        QCOMPARE(ctx->hooks.size(), 1);
+        QTRY_COMPARE(ctx->hooks.size(), 2);
         title.setX(3); // Parent movement changes the scene rectangle as well.
         QCOMPARE(ctx->systemButtonAreaCallback()(QSize()), QRect(23, 6, 70, 22));
+        QTRY_COMPARE(ctx->hooks.size(), 3);
 
+        // The callback of a destroyed area is removed in the next event loop iteration.
         delete area;
         QVERIFY(!agent.systemButtonArea());
-        QVERIFY(!ctx->systemButtonAreaCallback());
+        QTRY_VERIFY(!ctx->systemButtonAreaCallback());
         ctx->hooks.clear();
         agent.setSystemButtonArea(nullptr);
         QCOMPARE(ctx->hooks, QStringList({changed}));
@@ -680,16 +684,19 @@ private Q_SLOTS:
         // The native buttons are centered in the scene bounding rectangle of the area.
         QCOMPARE(UnitContext::last->systemButtonAreaCallback()(QSize()), QRect(10, 5, 120, 40));
 
-        // Transform changes of the area notify the platform like geometry changes.
+        // Transform changes of the area notify the platform like geometry changes. Changes
+        // within one event loop iteration produce one deferred notification.
         const QString changed = QStringLiteral("system-button-area");
         auto &hooks = UnitContext::last->hooks;
         hooks.clear();
         area.setRotation(90); // Rotation about the top-left corner.
-        QCOMPARE(hooks, QStringList({changed}));
         QCOMPARE(UnitContext::last->systemButtonAreaCallback()(QSize()), QRect(-30, 5, 40, 120));
+        QTRY_COMPARE(hooks, QStringList({changed}));
         area.setScale(1);
         area.setTransformOrigin(QQuickItem::Center);
-        QCOMPARE(hooks, QStringList({changed, changed, changed}));
+        QTRY_COMPARE(hooks, QStringList({changed, changed}));
+        QCoreApplication::processEvents();
+        QCOMPARE(hooks, QStringList({changed, changed}));
     }
 #endif
 

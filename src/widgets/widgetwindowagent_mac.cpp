@@ -266,10 +266,12 @@ namespace QWK {
             return;
 
         auto ctx = d->context.get();
+        // QPointer is already null during destroyed(); still retire the old registration
+        // before installing another area or a custom callback.
+        d->systemButtonAreaWidgetEventFilter.reset();
         d->systemButtonAreaWidget = widget;
         if (!widget) {
-            d->context->setSystemButtonAreaCallback({});
-            d->systemButtonAreaWidgetEventFilter.reset();
+            ctx->setSystemButtonAreaCallback({});
             return;
         }
         d->systemButtonAreaWidgetEventFilter =
