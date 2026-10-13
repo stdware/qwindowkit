@@ -25,7 +25,8 @@ The X11 implementation in `x11context.cpp` converts the same global position to 
 
 The following code has no offline unit test, for the stated reasons:
 
-- `Win32WindowContext`, `qwindowkit_windows.cpp`, `windows10borderhandler_p.h`, `widgetwindowagent_win.cpp`, `quickwindowagent_win.cpp` and `styleagent_win.cpp`: the code is compiled only on Windows, and its behavior depends on native window messages and DWM, which the offscreen platform does not provide. An offline test requires the message handling to be separated from the window procedure first.
+- `Win32WindowContext`, `windows10borderhandler_p.h`, `widgetwindowagent_win.cpp`, `quickwindowagent_win.cpp` and `styleagent_win.cpp`: the code is compiled only on Windows, and its behavior depends on native window messages and DWM, which the offscreen platform does not provide. An offline test requires the message handling to be separated from the window procedure first.
+- `Private::readRegistryDword()` in `qwindowkit_windows.cpp` is covered by `tst_windowsregistry`, which is compiled and run only on Windows. The test writes values under a volatile key below `HKEY_CURRENT_USER` and has not been run on the macOS development machine.
 - `CocoaWindowContext` and the platform hook of `styleagent_mac.mm`: the offscreen platform provides no `NSView` for a window handle, and its event dispatcher does not run the Core Foundation run loop that delivers distributed notifications.
 - `X11Context`, `WaylandContext`, `qwindowkit_x11.cpp`, `qwindowkit_wayland.cpp` and `styleagent_linux.cpp`: the code is compiled only on Linux, and neither development machine compiles it.
 

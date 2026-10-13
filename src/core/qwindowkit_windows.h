@@ -16,9 +16,7 @@
 #include <QtCore/qt_windows.h>
 #include <QtCore/qglobal.h>
 
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
-#  include <QtCore/private/qwinregistry_p.h>
-#endif
+#include <optional>
 
 #include <QWKCore/qwkglobal.h>
 
@@ -89,6 +87,13 @@ namespace QWK {
 
         QWK_CORE_EXPORT QWK_OSVERSIONINFOW GetRealOSVersion();
 
+        // Returns the value if it is a REG_DWORD, or a REG_QWORD within the DWORD range.
+        // Returns std::nullopt if the key or the value is missing or unreadable, if the value
+        // has another type or size, or if a REG_QWORD exceeds the DWORD range. std::nullopt is
+        // distinct from a valid zero.
+        QWK_CORE_EXPORT std::optional<DWORD> readRegistryDword(HKEY parent, const wchar_t *subKey,
+                                                               const wchar_t *valueName);
+
         inline bool IsWindows1122H2OrGreater_Real() {
             QWK_OSVERSIONINFOW rovi = GetRealOSVersion();
             return (rovi.dwMajorVersion > 10) ||
@@ -158,60 +163,6 @@ namespace QWK {
         }
 
     }
-
-    //
-    // Registry Helpers
-    //
-
-#if QT_VERSION < QT_VERSION_CHECK(5, 14, 0)
-    class QWK_CORE_EXPORT WindowsRegistryKey {
-    public:
-        WindowsRegistryKey(HKEY parentHandle, QStringView subKey, REGSAM permissions = KEY_READ,
-                           REGSAM access = 0);
-
-        ~WindowsRegistryKey();
-
-        inline bool isValid() const;
-
-        void close();
-        QString stringValue(QStringView subKey) const;
-        std::pair<DWORD, bool> dwordValue(QStringView subKey) const;
-
-    private:
-        HKEY m_key;
-
-        Q_DISABLE_COPY(WindowsRegistryKey)
-    };
-
-    inline bool WindowsRegistryKey::isValid() const {
-        return m_key != nullptr;
-    }
-#elif QT_VERSION < QT_VERSION_CHECK(6, 8, 1)
-    using WindowsRegistryKey = QWinRegistryKey;
-#else
-    class WindowsRegistryKey : public QWinRegistryKey {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 1)
-        using SubKeyType = const wchar_t*;
-#else
-        using SubKeyType = QStringView;
-#endif
-    public:
-        WindowsRegistryKey(HKEY parentHandle, SubKeyType subKey,
-            REGSAM permissions = KEY_READ, REGSAM access = 0)
-            : QWinRegistryKey(parentHandle, subKey, permissions, access) {
-        }
-
-        inline std::pair<DWORD, bool> dwordValue(SubKeyType subKey) const;
-    };
-
-    inline std::pair<DWORD, bool> WindowsRegistryKey::dwordValue(SubKeyType subKey) const {
-        const auto val = value<DWORD>(subKey);
-        if (!val) {
-            return {0, false};
-        }
-        return {val.value(), true};
-    }
-#endif
 
     //
     // Version Helpers

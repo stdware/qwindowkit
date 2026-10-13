@@ -56,6 +56,10 @@ endif()
 
 qwk_add_unit_test(tst_systemwindow core.systemwindow.unit 14)
 qwk_add_unit_test(tst_winidfilter core.winidfilter.unit 6)
+if(WIN32)
+    qwk_add_unit_test(tst_windowsregistry core.windowsregistry.unit 19)
+    target_link_libraries(tst_windowsregistry PRIVATE advapi32)
+endif()
 
 if(QWINDOWKIT_ENABLE_STYLE_AGENT)
     # StyleAgentPrivate is not exported. The test compiles styleagent.cpp and substitutes the
