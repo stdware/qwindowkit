@@ -72,16 +72,23 @@ namespace QWK {
 
         void forwardEventAndDraw(QObject *receiver, QObject *currentFilter, QEvent *event) {
             // https://github.com/qt/qtbase/blob/e26a87f1ecc40bc8c6aa5b889fce67410a57a702/src/widgets/kernel/qapplication.cpp#L3286
-            // Deliver the event
-            if (!forwardObjectEventFilters(currentFilter, receiver, event)) {
+            const QPointer<QObject> handlerGuard(this);
+            const QPointer<QObject> receiverGuard(receiver);
+            const QPointer<AbstractWindowContext> contextGuard(ctx);
+            // Filters may destroy the window, or only the agent together with this handler.
+            // A surviving receiver still receives its event if the agent is gone.
+            if (!forwardObjectEventFilters(currentFilter, receiver, event) && receiverGuard) {
                 // Let Qt paint and flush first.
                 std::ignore = receiver->event(event);
                 QCoreApplicationPrivate::setEventSpontaneous(event, false);
             }
 
             // Both native Expose and spontaneous UpdateRequest must finish painting
-            // before the top border is drawn.
-            drawBorderNative();
+            // before the top border is drawn. The context is called directly because this
+            // handler may be destroyed.
+            if (handlerGuard && receiverGuard && contextGuard) {
+                contextGuard->drawWindows10BorderNative();
+            }
         }
 
     protected:

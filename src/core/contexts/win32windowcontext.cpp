@@ -667,8 +667,15 @@ namespace QWK {
         }
 
         // Try hooked procedure and save result
+        // The procedure may run user code that destroys the agent, and with it the context,
+        // or the window. Neither may be accessed afterwards.
+        const QPointer<Win32WindowContext> aliveContext(ctx);
+        const QPointer<QWindow> aliveWindow(ctx->window());
         LRESULT result;
         if (ctx->windowProc(hWnd, message, wParam, lParam, &result)) {
+            if (!aliveContext || !aliveWindow) {
+                return result;
+            }
             // https://github.com/stdware/qwindowkit/issues/45
             // Forward the event to user-defined native event filters, there may be some messages
             // that need to be processed by the user.
@@ -1051,7 +1058,7 @@ namespace QWK {
         }
 
         // Forward to native event filter subscribers
-        if (!m_nativeEventFilters.isEmpty()) {
+        if (!m_nativeDispatch.isEmpty()) {
             MSG msg = createMessageBlock(hWnd, message, wParam, lParam);
             QT_NATIVE_EVENT_RESULT_TYPE res = 0;
             if (nativeDispatch(nativeEventType(), &msg, &res)) {

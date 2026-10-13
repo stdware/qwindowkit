@@ -14,6 +14,8 @@
 
 #include <QWKCore/qwkglobal.h>
 #include <QWKCore/windowagentbase.h>
+#include <QWKCore/private/nativeeventfilter_p.h>
+#include <QWKCore/private/sharedeventfilter_p.h>
 
 #ifdef CONSUMER_USE_WIDGETS
 #  include <QWKWidgets/widgetwindowagent.h>
@@ -22,6 +24,11 @@
 int main(int argc, char *argv[]) {
     Q_UNUSED(argc)
     Q_UNUSED(argv)
+
+    // The private dispatcher headers include further private headers, which must be installed
+    // as well.
+    QWK::SharedEventDispatcher sharedDispatcher;
+    QWK::NativeEventDispatcher nativeDispatcher;
 
     // A reference to an exported symbol of every module linked, so that a library that was not
     // found is a link error rather than a program that builds and does nothing.

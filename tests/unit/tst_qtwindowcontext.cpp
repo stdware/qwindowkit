@@ -1,6 +1,9 @@
 // Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
 // SPDX-License-Identifier: Apache-2.0
 
+#include <functional>
+
+#include <QtCore/QPointer>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QMouseEvent>
 #include <QtTest/QTest>
@@ -188,6 +191,36 @@ private Q_SLOTS:
         QCOMPARE(f.delegate->flags, original | Qt::FramelessWindowHint);
         QCOMPARE(f.delegate->operations, QStringList({"flags", "flags", "flags"}));
         QVERIFY(!f.window.isVisible());
+    }
+
+    // A receiver of the state change may destroy the agent, and with it the context,
+    // synchronously. Delivery stops without accessing the destroyed context.
+    void contextDestroyedByStateChange() {
+        struct StateDelegate : QwkTest::Delegate {
+            using QwkTest::Delegate::Delegate;
+            std::function<void()> onStateChange;
+            void setWindowState(QObject *host, Qt::WindowStates state) const override {
+                QwkTest::Delegate::setWindowState(host, state);
+                const auto action = onStateChange; // The action destroys this delegate.
+                if (action)
+                    action();
+            }
+        };
+        QWindow window;
+        window.resize(300, 200);
+        QwkTest::Item title;
+        auto delegate = new StateDelegate(&window);
+        QPointer<Context> context = new Context;
+        context->setup(&window, delegate);
+        context->setTitleBar(&title);
+        delegate->onStateChange = [&] { delete context.data(); };
+
+        QMouseEvent event(QEvent::MouseButtonDblClick, QPointF(50, 20), QPointF(50, 20),
+                          QPointF(750, 520), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        event.setAccepted(false);
+        QVERIFY(QCoreApplication::sendEvent(&window, &event));
+        QVERIFY(!context);
+        QVERIFY(!window.isVisible());
     }
 
     void titleDragStartsMoveOnFirstMotion() {
