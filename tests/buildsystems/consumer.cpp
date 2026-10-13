@@ -1,9 +1,11 @@
 // Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
 // SPDX-License-Identifier: Apache-2.0
 
-// The program the build system tests compile against an installed QWindowKit. It is built and
-// linked, never run: what is under test is whether the include and library paths carried by the
-// generated qmake and MSBuild files lead to the installed headers and import libraries.
+// The program the CMake and qmake build system tests compile against an installed QWindowKit. It
+// is built and linked, never run: what is under test is whether the include and library paths
+// carried by the package configuration and the generated qmake files lead to the installed
+// headers and import libraries. The MSBuild test uses msbuild/consumer.cpp, which additionally
+// checks the compiler definitions of the property sheet.
 
 // Qt 6.9's qyieldcpu.h uses __yield() without including its declaration. Recent Apple Clang
 // diagnoses this when qmake includes Qt headers as non-system headers. Include the ARM intrinsics
