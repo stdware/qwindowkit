@@ -87,8 +87,11 @@ namespace QWK {
     }
 
     /*!
-        Sets the title bar widget, all system button and hit-test visible widget references that
-        have been set will be removed.
+        Sets the title bar widget. Replacing a previously assigned title bar clears
+        system button and hit-test visible registrations even if the old title bar
+        has already been destroyed. The registered objects are not deleted.
+        Assigning the same title bar again does not clear registrations or emit a
+        change signal. Registrations made before the first title bar are preserved.
 
         Hit tests ignore the title bar in the cases listed in the hit-test rules of
         WindowAgentBase. An ignored title bar disables dragging and all system buttons.
@@ -106,7 +109,8 @@ namespace QWK {
     }
 
     /*!
-        Returns the system button of the given type.
+        Returns the system button of the given type, or nullptr for Unknown or an
+        out-of-range type. QuickWindowAgent uses the same rule.
     */
     QWidget *WidgetWindowAgent::systemButton(SystemButton button) const {
         Q_D(const WidgetWindowAgent);
@@ -116,6 +120,10 @@ namespace QWK {
     /*!
         Sets the system button of the given type, the system buttons always receive mouse events so
         you don't need to call \c setHitTestVisible for them.
+        Unknown and out-of-range types are ignored without emitting
+        systemButtonChanged. Passing nullptr unregisters a valid type. Setting an
+        unchanged registration does not emit a signal. QuickWindowAgent follows
+        the same rules, after Qt converts a QML argument to the enum's int type.
 
         Only the part of the button inside the title bar acts as a system button. The other
         hit-test rules are listed in WindowAgentBase.
