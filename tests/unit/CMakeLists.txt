@@ -45,7 +45,7 @@ qwk_add_unit_test(tst_dispatchlifetime core.dispatchlifetime.unit 10)
 qwk_add_unit_test(tst_objecteventfilters core.objecteventfilters.unit 8)
 math(EXPR _context_passes "33 + ${_mac_context_passes}")
 qwk_add_unit_test(tst_windowcontext core.windowcontext.unit ${_context_passes})
-qwk_add_unit_test(tst_qtwindowcontext core.qtwindowcontext.unit 31)
+qwk_add_unit_test(tst_qtwindowcontext core.qtwindowcontext.unit 191)
 if(NOT QWINDOWKIT_BUILD_STATIC)
     # The fallback class is private and not exported by shared QWKCore. Compile its
     # unchanged implementation here, using the exported production base/delegate.
