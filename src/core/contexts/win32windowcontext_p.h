@@ -40,6 +40,7 @@ namespace QWK {
         void raiseWindow() override;
         void showSystemMenu(const QPoint &pos) override;
 #if QWINDOWKIT_CONFIG(ENABLE_WINDOWS_SYSTEM_BORDERS)
+        QColor windows10BorderColor() const override;
         void drawWindows10BorderEmulated(QPainter *painter, const QRect &rect) override;
         void drawWindows10BorderNative() override;
 #endif

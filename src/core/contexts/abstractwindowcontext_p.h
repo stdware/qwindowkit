@@ -21,6 +21,7 @@
 
 #include <QtCore/QSet>
 #include <QtCore/QPointer>
+#include <QtGui/QColor>
 #include <QtGui/QRegion>
 #include <QtGui/QWindow>
 
@@ -83,6 +84,8 @@ namespace QWK {
 #endif
 #ifdef Q_OS_WINDOWS
         // Workarounds for the missing top border on Windows 10.
+        // Returns the border color, queried on the GUI thread, or an invalid color if absent.
+        virtual QColor windows10BorderColor() const;
         virtual void drawWindows10BorderEmulated(QPainter *painter, const QRect &rect);
         virtual void drawWindows10BorderNative();
 #endif

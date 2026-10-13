@@ -792,13 +792,24 @@ namespace QWK {
     }
 
 #if QWINDOWKIT_CONFIG(ENABLE_WINDOWS_SYSTEM_BORDERS)
+    QColor Win32WindowContext::windows10BorderColor() const {
+        if (!m_windowId || !m_windowHandle)
+            return {};
+        const auto hwnd = reinterpret_cast<HWND>(m_windowId);
+        const bool dark = isDarkThemeActive() && isDarkWindowFrameEnabled(hwnd);
+        if (m_delegate->isWindowActive(m_host)) {
+            return isWindowFrameBorderColorized()
+                       ? getAccentColor()
+                       : QColor(dark ? kWindowsColorSet.activeDark : kWindowsColorSet.activeLight);
+        }
+        return QColor(dark ? kWindowsColorSet.inactiveDark : kWindowsColorSet.inactiveLight);
+    }
+
     // ### FIXME: May be deprecated
     void Win32WindowContext::drawWindows10BorderEmulated(QPainter *painter, const QRect &rect) {
         Q_UNUSED(rect)
         if (!m_windowId)
             return;
-
-        const auto hwnd = reinterpret_cast<HWND>(m_windowId);
 
         QPen pen;
 #  if QT_VERSION_MAJOR < 6
@@ -806,21 +817,7 @@ namespace QWK {
 #  else
         pen.setWidthF(1 / m_windowHandle->devicePixelRatio()); // why 0.25?
 #  endif
-
-        const bool dark = isDarkThemeActive() && isDarkWindowFrameEnabled(hwnd);
-        if (m_delegate->isWindowActive(m_host)) {
-            if (isWindowFrameBorderColorized()) {
-                pen.setColor(getAccentColor());
-            } else {
-                static QColor frameBorderActiveColorLight(kWindowsColorSet.activeLight);
-                static QColor frameBorderActiveColorDark(kWindowsColorSet.activeDark);
-                pen.setColor(dark ? frameBorderActiveColorDark : frameBorderActiveColorLight);
-            }
-        } else {
-            static QColor frameBorderInactiveColorLight(kWindowsColorSet.inactiveLight);
-            static QColor frameBorderInactiveColorDark(kWindowsColorSet.inactiveDark);
-            pen.setColor(dark ? frameBorderInactiveColorDark : frameBorderInactiveColorLight);
-        }
+        pen.setColor(windows10BorderColor());
         painter->save();
 
         // We need antialiasing to give us better result.
@@ -841,19 +838,7 @@ namespace QWK {
         // https://github.com/microsoft/terminal/blob/71a6f26e6ece656084e87de1a528c4a8072eeabd/src/cascadia/WindowsTerminal/NonClientIslandWindow.cpp#L1025
         // https://docs.microsoft.com/en-us/windows/win32/dwm/customframe#extending-the-client-frame
         // Draw a black rectangle to make Windows native top border show
-
-        auto hWnd = reinterpret_cast<HWND>(m_windowId);
-        HDC hdc = ::GetDC(hWnd);
-        RECT windowRect{};
-        ::GetClientRect(hWnd, &windowRect);
-        RECT rcTopBorder = {
-            0,
-            0,
-            RECT_WIDTH(windowRect),
-            1,
-        };
-        ::FillRect(hdc, &rcTopBorder, reinterpret_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
-        ::ReleaseDC(hWnd, hdc);
+        QWK::drawWindows10BorderNative(reinterpret_cast<HWND>(m_windowId));
     }
 #endif
 

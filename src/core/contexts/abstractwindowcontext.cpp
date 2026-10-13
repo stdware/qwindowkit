@@ -182,6 +182,10 @@ namespace QWK {
 #endif
 
 #ifdef Q_OS_WINDOWS
+    QColor AbstractWindowContext::windows10BorderColor() const {
+        return {};
+    }
+
     void AbstractWindowContext::drawWindows10BorderEmulated(QPainter *painter, const QRect &rect) {
         Q_UNUSED(painter)
         Q_UNUSED(rect)
