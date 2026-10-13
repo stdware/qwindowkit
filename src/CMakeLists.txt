@@ -85,7 +85,8 @@ endif()
 # Install
 # ----------------------------------
 if(QWINDOWKIT_INSTALL)
-    # qwk_add_library adds the library targets to the export set.
+    # qwk_add_library adds the library targets to the export set. The package configuration
+    # uses check_required_components() to report requested components that were not built.
     qwk_add_install_package_rule(
         NAME ${QWINDOWKIT_INSTALL_NAME}
         VERSION ${QWINDOWKIT_VERSION}
@@ -93,7 +94,6 @@ if(QWINDOWKIT_INSTALL)
         CONFIG_TEMPLATE ${QWINDOWKIT_INSTALL_CONFIG_TEMPLATE}
         NAMESPACE ${QWINDOWKIT_INSTALL_NAMESPACE}::
         EXPORT ${QWINDOWKIT_EXPORT}
-        WRITE_CONFIG_OPTIONS NO_CHECK_REQUIRED_COMPONENTS_MACRO
     )
 
     install(FILES ${_config_header} DESTINATION ${QWINDOWKIT_INSTALL_INCLUDE_DIR}/QWKCore)
