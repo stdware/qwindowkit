@@ -155,6 +155,20 @@ The qmsetup prefixes `qm_` and `_qm_` and the helper-internal prefix `_repo_` mu
 
 `tests/buildsystems/` contains consumer build tests. Each test first installs a copy into a prefix directory in the build tree, then builds a small program with CMake, qmake, and MSBuild respectively and links the program against the install tree. The tests verify the paths and library names in the package configuration, the `.pri`, and the `.props`.
 
+### Test Organization
+
+| Directory | Content | Platforms |
+|---|---|---|
+| `tests/unit/` | Unit and component tests of the production code with substitute contexts and delegates, on the offscreen QPA | All |
+| `tests/buildsystems/` | Consumer builds, package components, the Qt major version of the package, and the qmake reconfiguration chain | All, if the tools are found |
+| `tests/qmltypes/` | Installed QML module metadata, `qmllint`, and runtime registration of a consumer | All, with Qt 6.3 or later |
+| `tests/windows/`, `tests/widgetborder/`, `tests/quickborder/`, `tests/fallbackcursor/` | Native integration tests with real HWNDs and the Windows QPA | Windows |
+| `tests/manual/` | Manual acceptance procedures for behavior that requires real Cocoa input | macOS, manual |
+
+The unit and component tests carry the `fast` label, and the `qwk_fast_unit_tests` target builds only them. Each test runner requires the exact number of passes, including initialization and cleanup, and rejects skips and expected failures, therefore a lost test function or data row fails. The stages of the qmake reconfiguration chain carry the `reconfigure` label, and CI runs them in a separate step. `testpolicy.timeouts` requires an explicit `TIMEOUT` greater than 0 and at most 600 seconds for every registered test.
+
+CI checks that every test expected on the platform of the job has registered before the test step runs. A new test that registers unconditionally on a platform is added to the corresponding list in `.github/workflows/ci.yml`.
+
 ### Rules
 
 - Paths, tool locations, and configurations are always passed with `-D` and are never hardcoded in test scripts.

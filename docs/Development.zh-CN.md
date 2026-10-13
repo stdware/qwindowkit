@@ -155,6 +155,20 @@ qmsetup 的 `qm_`、`_qm_` 与 helper 内部的 `_repo_` 前缀不应再出现�
 
 `tests/buildsystems/` 是消费者构建测试。测试先安装一份到构建树中的前缀目录，再分别以 CMake、qmake 和 MSBuild 编译一个小程序并链接到该安装树，验证包配置、`.pri` 与 `.props` 中的路径和库名。
 
+### 测试组织
+
+| 目录 | 内容 | 平台 |
+|---|---|---|
+| `tests/unit/` | 在 offscreen QPA 上以替身上下文和委托测试生产代码的单元测试与组件测试 | 全部 |
+| `tests/buildsystems/` | 消费者构建、包组件、包的 Qt 主版本，以及 qmake 重新配置链 | 全部，前提是找到相应工具 |
+| `tests/qmltypes/` | 已安装的 QML 模块元数据、`qmllint`，以及消费者的运行时注册 | 全部，要求 Qt 6.3 或更高版本 |
+| `tests/windows/`、`tests/widgetborder/`、`tests/quickborder/`、`tests/fallbackcursor/` | 使用真实 HWND 与 Windows QPA 的原生集成测试 | Windows |
+| `tests/manual/` | 需要真实 Cocoa 输入的行为的手动验收步骤 | macOS，手动 |
+
+单元测试与组件测试带有 `fast` 标签，`qwk_fast_unit_tests` 目标只构建这些测试。每个测试的运行脚本要求精确的通过数（包括初始化与清理），并拒绝跳过和预期失败，因此丢失测试函数或数据行会导致失败。qmake 重新配置链的各阶段带有 `reconfigure` 标签，CI 在单独的步骤中运行它们。`testpolicy.timeouts` 要求每个已注册的测试都显式设置大于 0 且不超过 600 秒的 `TIMEOUT`。
+
+CI 在运行测试之前检查该任务所在平台上应注册的每个测试均已注册。在某平台上无条件注册的新测试需加入 `.github/workflows/ci.yml` 中对应的列表。
+
 ### 规则
 
 - 路径、工具位置与配置一律由 `-D` 传入，测试脚本中不写死。
