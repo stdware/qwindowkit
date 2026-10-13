@@ -31,8 +31,8 @@ QWindowKit 以应用自行绘制的标题栏替换系统标题栏，同时保留
 |---|---|
 | Windows | `win32windowcontext.cpp` |
 | macOS | `cocoawindowcontext.mm` |
-| Linux X11 | `linuxx11context.cpp` |
-| Linux Wayland | `linuxwaylandcontext.cpp` |
+| Linux X11 | `x11context.cpp` |
+| Linux Wayland | `waylandcontext.cpp` |
 | 兜底 | `qtwindowcontext.cpp`，以纯 Qt 模拟 |
 
 ## 构建系统

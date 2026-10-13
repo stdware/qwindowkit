@@ -31,8 +31,8 @@ Platform differences are concentrated in the implementations of `AbstractWindowC
 |---|---|
 | Windows | `win32windowcontext.cpp` |
 | macOS | `cocoawindowcontext.mm` |
-| Linux X11 | `linuxx11context.cpp` |
-| Linux Wayland | `linuxwaylandcontext.cpp` |
+| Linux X11 | `x11context.cpp` |
+| Linux Wayland | `waylandcontext.cpp` |
 | Fallback | `qtwindowcontext.cpp`, emulated with Qt only |
 
 ## Build System
