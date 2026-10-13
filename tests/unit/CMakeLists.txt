@@ -109,5 +109,9 @@ if(QWINDOWKIT_BUILD_WIDGETS OR QWINDOWKIT_BUILD_QUICK)
         # The QML type registration and the QML API of WindowAgent.
         qwk_add_unit_test(tst_quickqml quick.qml.unit 5)
         target_link_libraries(tst_quickqml PRIVATE QWKQuick Qt${QT_VERSION_MAJOR}::Qml)
+
+        # Bounding rectangles and hit tests of transformed items in item-local coordinates.
+        qwk_add_unit_test(tst_quickgeometry quick.geometry.unit 14)
+        target_link_libraries(tst_quickgeometry PRIVATE QWKQuick)
     endif()
 endif()
