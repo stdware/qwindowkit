@@ -156,6 +156,18 @@ target_link_libraries(my_quick_app PRIVATE
 
 QWindowKit can also be added as a CMake subdirectory when it is vendored into your project.
 
+With Qt 6.3 or later, the Quick module build generates `qml/QWindowKit/qmldir` and `qml/QWindowKit/QWKQuick.qmltypes` under `QWINDOWKIT_BUILD_DIR` and installs both files to `<INSTALL_DIR>/qml/QWindowKit`. Both CMake integration methods set `QWindowKit_QML_IMPORT_PATH` to the QML import root. Add this directory to the Qt Creator code model and to the QML module of the application:
+
+```cmake
+list(APPEND QML_IMPORT_PATH "${QWindowKit_QML_IMPORT_PATH}")
+list(REMOVE_DUPLICATES QML_IMPORT_PATH)
+set(QML_IMPORT_PATH "${QML_IMPORT_PATH}" CACHE STRING "QML import paths" FORCE)
+# With qt_add_qml_module(my_quick_app ...), also pass:
+# IMPORT_PATH "${QWindowKit_QML_IMPORT_PATH}"
+```
+
+Other editors require the same directory in the import paths of the QML language server. `qmllint -I <INSTALL_DIR>/qml <file.qml>` checks a QML file against the installed metadata. Applications still link `QWindowKit::Quick` and call `QWK::registerTypes(&engine)` before loading QML, including in static builds, because the module installs no runtime plugin. Qt 5 and Qt 6.0 to 6.2 retain procedural registration and generate no tooling metadata.
+
 ### qmake
 
 After installing QWindowKit with CMake, include the generated `.pri` file:

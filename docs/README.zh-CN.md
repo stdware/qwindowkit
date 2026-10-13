@@ -155,6 +155,18 @@ target_link_libraries(my_quick_app PRIVATE
 
 如果你将 QWindowKit 作为源码依赖放入项目，也可以通过 CMake `add_subdirectory()` 集成。
 
+使用 Qt 6.3 或更高版本构建 Quick 模块时，`QWINDOWKIT_BUILD_DIR` 下生成 `qml/QWindowKit/qmldir` 和 `qml/QWindowKit/QWKQuick.qmltypes`，安装时两个文件放入 `<INSTALL_DIR>/qml/QWindowKit`。两种 CMake 集成方式均将 `QWindowKit_QML_IMPORT_PATH` 设为 QML 导入根目录。将该目录加入 Qt Creator 的代码模型和应用的 QML 模块：
+
+```cmake
+list(APPEND QML_IMPORT_PATH "${QWindowKit_QML_IMPORT_PATH}")
+list(REMOVE_DUPLICATES QML_IMPORT_PATH)
+set(QML_IMPORT_PATH "${QML_IMPORT_PATH}" CACHE STRING "QML import paths" FORCE)
+# 使用 qt_add_qml_module(my_quick_app ...) 时，还需传入：
+# IMPORT_PATH "${QWindowKit_QML_IMPORT_PATH}"
+```
+
+其他编辑器需要将同一目录加入 QML 语言服务器的导入路径。`qmllint -I <INSTALL_DIR>/qml <file.qml>` 按已安装的元数据检查 QML 文件。应用仍须链接 `QWindowKit::Quick`，并在加载 QML 前调用 `QWK::registerTypes(&engine)`，静态构建同样如此，因为本模块不安装运行时插件。Qt 5 和 Qt 6.0 至 6.2 保留过程式注册，不生成工具元数据。
+
 ### qmake
 
 先使用 CMake 安装 QWindowKit，然后包含生成的 `.pri` 文件：
