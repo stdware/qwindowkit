@@ -8,10 +8,33 @@
 #include <QtGui/QtEvents>
 #include <QtGui/QPainter>
 #include <QtCore/QDebug>
+#include <QtCore/QPointer>
 
 #include "widgetitemdelegate_p.h"
 
 namespace QWK {
+
+#if defined(Q_OS_WINDOWS) && !QWINDOWKIT_CONFIG(FORCE_QT_WINDOW_CONTEXT)
+    namespace {
+        class WindowBoundWidgetItemDelegate final : public WidgetItemDelegate {
+        public:
+            explicit WindowBoundWidgetItemDelegate(QWidget *host) : m_host(host) {
+            }
+
+            QRect mapGeometryToScene(const QObject *obj) const override {
+                const auto *widget = static_cast<const QWidget *>(obj);
+                const auto *window = widget->window();
+                if (!m_host || window != m_host->window()) {
+                    return {};
+                }
+                return {widget->mapTo(window, QPoint(0, 0)), widget->size()};
+            }
+
+        private:
+            QPointer<QWidget> m_host;
+        };
+    }
+#endif
 
     /*!
         \class WidgetWindowAgent
@@ -70,7 +93,11 @@ namespace QWK {
         // various hooks.
         // w->setAttribute(Qt::WA_NativeWindow); // ### FIXME: Check
 
+#if defined(Q_OS_WINDOWS) && !QWINDOWKIT_CONFIG(FORCE_QT_WINDOW_CONTEXT)
+        d->setup(w, new WindowBoundWidgetItemDelegate(w));
+#else
         d->setup(w, new WidgetItemDelegate());
+#endif
         d->hostWidget = w;
 
 #ifdef Q_OS_MAC
