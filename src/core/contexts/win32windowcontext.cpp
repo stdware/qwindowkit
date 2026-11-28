@@ -11,6 +11,7 @@
 #include <QtCore/QDateTime>
 #include <QtCore/QHash>
 #include <QtCore/QScopeGuard>
+#include <QtCore/QScopedValueRollback>
 #include <QtCore/QTimer>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPainter>
@@ -655,10 +656,9 @@ namespace QWK {
             return ::CallWindowProcW(g_qtWindowProc, hWnd, message, wParam, lParam);
         }
 
-        WindowsNativeEventFilter::lastMessageContext = ctx;
-        const auto &contextCleaner = qScopeGuard([]() {
-            WindowsNativeEventFilter::lastMessageContext = nullptr; //
-        });
+        // Nested window messages must preserve the context of the outer dispatch.
+        const QScopedValueRollback<Win32WindowContext *> contextGuard(
+            WindowsNativeEventFilter::lastMessageContext, ctx);
 
         // Since Qt does the necessary processing of the WM_NCCALCSIZE message, we need to
         // forward it right away and process it in our native event filter.
