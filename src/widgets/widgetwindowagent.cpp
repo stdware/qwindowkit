@@ -91,8 +91,12 @@ namespace QWK {
     }
 
     /*!
-        Sets the title bar widget, all system button and hit-test visible widget references that
-        have been set will be removed.
+        Sets the title bar widget to \a w. Passing \c nullptr removes the title bar. All system
+        buttons and hit-test visible widgets are unset when the title bar changes.
+
+        A system button or hit-test visible widget must be unset before it is moved out of the
+        title bar, see \sa setSystemButton and \sa setHitTestVisible. The title bar must be set to
+        \c nullptr before it is moved out of the window.
     */
     void WidgetWindowAgent::setTitleBar(QWidget *w) {
         Q_D(WidgetWindowAgent);
@@ -115,8 +119,13 @@ namespace QWK {
     }
 
     /*!
-        Sets the system button of the given type, the system buttons always receive mouse events so
-        you don't need to call \c setHitTestVisible for them.
+        Sets \a w as the system button of the given type. Passing \c nullptr unsets the system
+        button of this type. A system button receives mouse events on the title bar, so calling
+        \sa setHitTestVisible for \a w is not required.
+
+        While \a w is the system button, it must be a child or descendant of the title bar widget.
+        To move \a w out of the title bar, first call this function with \c nullptr for the same
+        button type. Moving a system button out of the title bar is not supported.
     */
     void WidgetWindowAgent::setSystemButton(SystemButton button, QWidget *w) {
         Q_D(WidgetWindowAgent);
@@ -135,9 +144,12 @@ namespace QWK {
     }
 
     /*!
-        Makes the widget able to receive mouse events on title bar if \a visible is \c true.
-        You're supposed to make sure that the specified widget \a w is a child or descendant
-        of the title bar widget.
+        Makes \a w able to receive mouse events on the title bar if \a visible is \c true.
+        Otherwise, \a w no longer receives them.
+
+        While \a w is hit-test visible, it must be a child or descendant of the title bar widget.
+        To move \a w out of the title bar, you should call this function with \a visible set to
+        \c false first.
     */
     void WidgetWindowAgent::setHitTestVisible(QWidget *w, bool visible) {
         Q_D(WidgetWindowAgent);
