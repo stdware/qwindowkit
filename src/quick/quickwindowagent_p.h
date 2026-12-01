@@ -14,6 +14,7 @@
 // version without notice, or may even be removed.
 //
 
+#include <QtCore/QObject>
 #include <QPointer>
 
 #include <QWKCore/qwkconfig.h>
@@ -32,6 +33,9 @@ namespace QWK {
 
         // Host
         QQuickWindow *hostWindow{};
+
+        void notifyTitleBarReplaced(QObject *item, const SystemButtonList &clearedButtons) override;
+        void notifyTitleBarDestroyed(const SystemButtonList &clearedButtons) override;
 
 #ifdef Q_OS_MAC
         QPointer<QQuickItem> systemButtonAreaItem;

@@ -68,13 +68,32 @@ namespace QWK {
 
     void QuickWindowAgent::setTitleBar(QQuickItem *item) {
         Q_D(QuickWindowAgent);
-        if (!d->context->setTitleBar(item)) {
-            return;
+        d->replaceTitleBar(item);
+    }
+
+    void QuickWindowAgentPrivate::notifyTitleBarReplaced(QObject *item,
+                                                         const SystemButtonList &clearedButtons) {
+        Q_Q(QuickWindowAgent);
+        for (const auto &entry : clearedButtons) {
+            Q_EMIT q->systemButtonChanged(entry.first, nullptr);
         }
 #ifdef Q_OS_MAC
-        setSystemButtonArea(nullptr);
+        q->setSystemButtonArea(nullptr);
 #endif
-        Q_EMIT titleBarWidgetChanged(item);
+        Q_EMIT q->titleBarWidgetChanged(static_cast<QQuickItem *>(item));
+    }
+
+    // The macOS updates are queued, so that they run after the destruction finishes.
+    void QuickWindowAgentPrivate::notifyTitleBarDestroyed(const SystemButtonList &clearedButtons) {
+        Q_Q(QuickWindowAgent);
+        for (const auto &entry : clearedButtons) {
+            Q_EMIT q->systemButtonChanged(entry.first, nullptr);
+        }
+        Q_EMIT q->titleBarWidgetChanged(nullptr);
+#ifdef Q_OS_MAC
+        QMetaObject::invokeMethod(
+            q, [q] { q->setSystemButtonArea(nullptr); }, Qt::QueuedConnection);
+#endif
     }
 
     QQuickItem *QuickWindowAgent::systemButton(SystemButton button) const {

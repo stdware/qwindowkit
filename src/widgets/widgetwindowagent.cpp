@@ -92,7 +92,8 @@ namespace QWK {
 
     /*!
         Sets the title bar widget to \a w. Passing \c nullptr removes the title bar. All system
-        buttons and hit-test visible widgets are unset when the title bar changes.
+        buttons and hit-test visible widgets are unset when the title bar changes. The title bar
+        is unset in the same way when it is destroyed.
 
         A system button or hit-test visible widget must be unset before it is moved out of the
         title bar, see \sa setSystemButton and \sa setHitTestVisible. The title bar must be set to
@@ -100,14 +101,38 @@ namespace QWK {
     */
     void WidgetWindowAgent::setTitleBar(QWidget *w) {
         Q_D(WidgetWindowAgent);
-        if (!d->context->setTitleBar(w)) {
-            return;
+        d->replaceTitleBar(w);
+    }
+
+    void WidgetWindowAgentPrivate::notifyTitleBarReplaced(QObject *item,
+                                                          const SystemButtonList &clearedButtons) {
+        Q_Q(WidgetWindowAgent);
+        for (const auto &entry : clearedButtons) {
+            Q_EMIT q->systemButtonChanged(entry.first, nullptr);
         }
 #ifdef Q_OS_MAC
-        setSystemButtonArea(nullptr);
-        d->updateCocoaTitleBar();
+        q->setSystemButtonArea(nullptr);
+        updateCocoaTitleBar();
 #endif
-        Q_EMIT titleBarChanged(w);
+        Q_EMIT q->titleBarChanged(static_cast<QWidget *>(item));
+    }
+
+    // The macOS updates are queued, so that they run after the destruction finishes.
+    void WidgetWindowAgentPrivate::notifyTitleBarDestroyed(const SystemButtonList &clearedButtons) {
+        Q_Q(WidgetWindowAgent);
+        for (const auto &entry : clearedButtons) {
+            Q_EMIT q->systemButtonChanged(entry.first, nullptr);
+        }
+        Q_EMIT q->titleBarChanged(nullptr);
+#ifdef Q_OS_MAC
+        QMetaObject::invokeMethod(
+            q,
+            [this, q] {
+                q->setSystemButtonArea(nullptr);
+                updateCocoaTitleBar();
+            },
+            Qt::QueuedConnection);
+#endif
     }
 
     /*!

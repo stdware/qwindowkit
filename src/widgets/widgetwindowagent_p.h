@@ -18,6 +18,7 @@
 #include <QWKCore/private/windowagentbase_p.h>
 #include <QWKWidgets/widgetwindowagent.h>
 
+#include <QtCore/QObject>
 #include <QtCore/QPointer>
 
 namespace QWK {
@@ -32,6 +33,9 @@ namespace QWK {
 
         // Host
         QWidget *hostWidget{};
+
+        void notifyTitleBarReplaced(QObject *item, const SystemButtonList &clearedButtons) override;
+        void notifyTitleBarDestroyed(const SystemButtonList &clearedButtons) override;
 
 #ifdef Q_OS_MAC
         void setupCocoaWindow();
