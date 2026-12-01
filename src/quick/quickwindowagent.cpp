@@ -66,6 +66,15 @@ namespace QWK {
         return static_cast<QQuickItem *>(d->context->titleBar());
     }
 
+    /*!
+        Sets the title bar item to \a item. Passing \c nullptr removes the title bar. All system
+        buttons and hit-test visible items are unset when the title bar changes. The title bar
+        is unset in the same way when it is destroyed.
+
+        A system button or hit-test visible item must be unset before it is moved out of the
+        title bar, see \sa setSystemButton and \sa setHitTestVisible. The title bar must be set to
+        \c nullptr before it is moved out of the window.
+    */
     void QuickWindowAgent::setTitleBar(QQuickItem *item) {
         Q_D(QuickWindowAgent);
         d->replaceTitleBar(item);
@@ -101,6 +110,15 @@ namespace QWK {
         return static_cast<QQuickItem *>(d->context->systemButton(button));
     }
 
+    /*!
+        Sets \a item as the system button of the given type. Passing \c nullptr unsets the system
+        button of this type. A system button receives mouse events on the title bar, so calling
+        \sa setHitTestVisible for \a item is not required.
+
+        While \a item is the system button, it must be a child or descendant of the title bar item.
+        To move \a item out of the title bar, first call this function with \c nullptr for the same
+        button type. Moving a system button out of the title bar is not supported.
+    */
     void QuickWindowAgent::setSystemButton(SystemButton button, QQuickItem *item) {
         Q_D(QuickWindowAgent);
         if (!d->context->setSystemButton(button, item)) {
@@ -119,6 +137,14 @@ namespace QWK {
         return d->context->isHitTestVisible(item);
     }
 
+    /*!
+        Makes \a item able to receive mouse events on the title bar if \a visible is \c true.
+        Otherwise, \a item no longer receives them.
+
+        While \a item is hit-test visible, it must be a child or descendant of the title bar item.
+        To move \a item out of the title bar, first call this function with \a visible set to
+        \c false.
+    */
     void QuickWindowAgent::setHitTestVisible(QQuickItem *item, bool visible) {
         Q_D(QuickWindowAgent);
         d->context->setHitTestVisible(item, visible);
