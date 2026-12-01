@@ -14,6 +14,7 @@
 // version without notice, or may even be removed.
 //
 
+#include <QtCore/QObject>
 #include <QtCore/QPointer>
 
 #include <QWKCore/qwkconfig.h>
@@ -27,6 +28,9 @@ namespace QWK {
     public:
         QuickWindowAgentPrivate();
         ~QuickWindowAgentPrivate() override;
+
+        void notifyTitleBarReplaced(QObject *item, const SystemButtonList &clearedButtons) override;
+        void notifyTitleBarDestroyed(const SystemButtonList &clearedButtons) override;
 
 #ifdef Q_OS_MAC
         QPointer<QQuickItem> systemButtonAreaItem;

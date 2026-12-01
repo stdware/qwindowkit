@@ -286,11 +286,12 @@ private Q_SLOTS:
         withAgent(quick, [](auto &window, auto &agent) {
             using Item = std::remove_pointer_t<decltype(agent.titleBar())>;
             QVERIFY(agent.setup(&window));
+            // Declared before the items: destroying the current title bar emits the signal.
+            Item *lastSignalItem = nullptr;
+            bool stateReadyAtSignal = true;
             Item first, second, button, excluded;
             QSignalSpy changed(&agent, titleSignal(agent));
             QVERIFY(changed.isValid());
-            Item *lastSignalItem = nullptr;
-            bool stateReadyAtSignal = true;
             QObject::connect(&agent, titleSignal(agent), &agent, [&](Item *item) {
                 lastSignalItem = item;
                 stateReadyAtSignal = stateReadyAtSignal && agent.titleBar() == item;
@@ -706,31 +707,71 @@ private Q_SLOTS:
     void survivingRegistrationsAfterTitleDestruction() {
         QFETCH(bool, quick);
         withAgent(quick, [](auto &window, auto &agent) {
+            using Agent = std::remove_reference_t<decltype(agent)>;
             using Item = std::remove_pointer_t<decltype(agent.titleBar())>;
             QVERIFY(agent.setup(&window));
             auto title = std::make_unique<Item>();
             Item button, excluded, replacement, third;
             QSignalSpy changed(&agent, titleSignal(agent));
+            QSignalSpy buttons(&agent, &Agent::systemButtonChanged);
             agent.setTitleBar(title.get());
             agent.setSystemButton(Button::Close, &button);
             agent.setHitTestVisible(&excluded);
-            title.reset(); // Registrations deliberately survive their old title.
+            buttons.clear();
+
+            // Destroying the title bar has the effect of removing it. The registered objects
+            // survive.
+            title.reset();
             QVERIFY(!agent.titleBar());
-            QCOMPARE(changed.count(), 1); // Destruction is not a setter notification.
-            agent.setTitleBar(&replacement);
             QCOMPARE(changed.count(), 2);
+            QVERIFY(!changed.last().first().template value<Item *>());
+            QCOMPARE(buttons.count(), 1);
+            QCOMPARE(buttons.first().first().template value<Button::SystemButton>(), Button::Close);
+            QVERIFY(!buttons.first().last().template value<Item *>());
             QVERIFY(!agent.systemButton(Button::Close));
             QVERIFY(!agent.isHitTestVisible(&excluded));
+
+            agent.setTitleBar(&replacement);
+            QCOMPARE(changed.count(), 3);
             agent.setSystemButton(Button::Close, &button);
             agent.setHitTestVisible(&excluded);
+            buttons.clear();
             agent.setTitleBar(&replacement);
-            QCOMPARE(changed.count(), 2);
+            QCOMPARE(changed.count(), 3);
             QCOMPARE(agent.systemButton(Button::Close), &button);
             QVERIFY(agent.isHitTestVisible(&excluded));
+
+            // Replacing the title bar reports each unset system button.
             agent.setTitleBar(&third);
-            QCOMPARE(changed.count(), 3);
+            QCOMPARE(changed.count(), 4);
+            QCOMPARE(buttons.count(), 1);
             QVERIFY(!agent.systemButton(Button::Close));
             QVERIFY(!agent.isHitTestVisible(&excluded));
+        });
+    }
+
+    // A title bar that has already been replaced reports nothing when it is destroyed.
+    void replacedTitleDestructionIsSilent_data() {
+        agentRows();
+    }
+    void replacedTitleDestructionIsSilent() {
+        QFETCH(bool, quick);
+        withAgent(quick, [](auto &window, auto &agent) {
+            using Agent = std::remove_reference_t<decltype(agent)>;
+            using Item = std::remove_pointer_t<decltype(agent.titleBar())>;
+            QVERIFY(agent.setup(&window));
+            auto old = std::make_unique<Item>();
+            Item current, button;
+            agent.setTitleBar(old.get());
+            agent.setTitleBar(&current);
+            agent.setSystemButton(Button::Close, &button);
+            QSignalSpy changed(&agent, titleSignal(agent));
+            QSignalSpy buttons(&agent, &Agent::systemButtonChanged);
+            old.reset();
+            QCOMPARE(changed.count(), 0);
+            QCOMPARE(buttons.count(), 0);
+            QCOMPARE(agent.titleBar(), &current);
+            QCOMPARE(agent.systemButton(Button::Close), &button);
         });
     }
 

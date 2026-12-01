@@ -6,7 +6,7 @@
 - The old title bar remains alive during the replacement and is destroyed later.
 - The registered objects are destroyed before the old title bar.
 
-The assertions cover public queries, signal counts of the setters, a clean state inside the title-change signal, object survival, repeated setters, consecutive replacements, and new valid registrations. `WM_NCHITTEST` checks that a registered button returns `HTCLOSE` and an exclusion returns `HTCLIENT`, and that both positions return `HTCAPTION` after the replacement. The test is a native-message integration test, not a physical mouse input test or a pixel test.
+Destroying the current title bar removes it and unsets its registrations, with the signals of a removal, and the destruction of a replaced title bar emits nothing. The assertions cover public queries, signal counts of the setters and of the destruction, a clean state inside the title-change signal, object survival, repeated setters, consecutive replacements, and new valid registrations. `WM_NCHITTEST` checks that a registered button returns `HTCLOSE` and an exclusion returns `HTCLIENT`, and that both positions return `HTCAPTION` after the replacement. The test is a native-message integration test, not a physical mouse input test or a pixel test.
 
 The fixture uses an explicit window position, `SW_SHOWNOACTIVATE`, a bounded exposure wait, and native-message calls. Windows, items, and agents have scoped cleanup. The test expects eight passes with Widgets and Quick, or five with Widgets alone. The existing runner rejects skips and expected failures, with a process deadline of 15 seconds and a CTest deadline of 20 seconds under the desktop resource lock. Test execution uses no network.
 

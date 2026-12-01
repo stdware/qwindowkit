@@ -107,16 +107,26 @@ namespace {
             excluded.reset();
             QVERIFY(!agent.systemButton(Button::Close));
         }
+        // Destroying the current title bar removes it and unsets its registrations, with the
+        // signals of a removal. A system button destroyed earlier is no longer reported.
+        int expectedTitles = 1;
+        int expectedButtons = 1;
         if (scenario != "live-title") {
             title.reset();
             QVERIFY(!agent.titleBar());
+            QVERIFY(!agent.systemButton(Button::Close));
+            QVERIFY(!survivingExcluded || !agent.isHitTestVisible(survivingExcluded.data()));
+            ++expectedTitles;
+            if (scenario == "destroyed-title")
+                ++expectedButtons;
         }
-        QCOMPARE(titles.count(), 1);
-        QCOMPARE(buttons.count(), 1);
+        QCOMPARE(titles.count(), expectedTitles);
+        QCOMPARE(buttons.count(), expectedButtons);
 
+        // Declared before the items: destroying the current title bar emits the signal.
+        bool cleanAtSignal = false;
         Item replacement, third;
         place(&replacement, root(window), QRect(40, 20, 500, 60));
-        bool cleanAtSignal = false;
         QObject::connect(&agent, titleSignal(agent), &agent, [&](Item *item) {
             cleanAtSignal =
                 agent.titleBar() == item && !agent.systemButton(Button::Close) &&
@@ -125,8 +135,12 @@ namespace {
         agent.setTitleBar(&replacement);
         checkHit(handle(window), QPoint(100, 50), HTCAPTION);
         checkHit(handle(window), QPoint(230, 50), HTCAPTION);
-        QCOMPARE(titles.count(), 2);
-        QCOMPARE(buttons.count(), 1); // Clearing title registrations does not emit button setters.
+        // Replacing a live title bar reports the system button that it unsets.
+        ++expectedTitles;
+        if (scenario == "live-title")
+            ++expectedButtons;
+        QCOMPARE(titles.count(), expectedTitles);
+        QCOMPARE(buttons.count(), expectedButtons);
         QVERIFY(cleanAtSignal);
         QVERIFY(!agent.systemButton(Button::Close));
         if (scenario != "objects-first") {
@@ -147,8 +161,9 @@ namespace {
         agent.setSystemButton(Button::Close, button.get());
         agent.setHitTestVisible(excluded.get());
         agent.setTitleBar(&replacement);
-        QCOMPARE(titles.count(), 2);
-        QCOMPARE(buttons.count(), 2);
+        ++expectedButtons;
+        QCOMPARE(titles.count(), expectedTitles);
+        QCOMPARE(buttons.count(), expectedButtons);
         QCOMPARE(agent.systemButton(Button::Close), button.get());
         QVERIFY(agent.isHitTestVisible(excluded.get()));
         checkHit(handle(window), QPoint(100, 50), HTCLOSE);
@@ -159,9 +174,12 @@ namespace {
         // A replaced title's later destruction must not disturb the current registration.
         title.reset();
         QCOMPARE(agent.systemButton(Button::Close), button.get());
+        QCOMPARE(titles.count(), expectedTitles);
+        QCOMPARE(buttons.count(), expectedButtons);
         place(&third, root(window), QRect(40, 20, 500, 60));
         agent.setTitleBar(&third);
-        QCOMPARE(titles.count(), 3);
+        QCOMPARE(titles.count(), expectedTitles + 1);
+        QCOMPARE(buttons.count(), expectedButtons + 1);
         QVERIFY(!agent.systemButton(Button::Close));
         QVERIFY(!agent.isHitTestVisible(excluded.get()));
         checkHit(handle(window), QPoint(100, 50), HTCAPTION);

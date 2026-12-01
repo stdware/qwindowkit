@@ -106,6 +106,47 @@ namespace QWK {
         context.reset(ctx);
     }
 
+    WindowAgentBasePrivate::SystemButtonList WindowAgentBasePrivate::systemButtons() const {
+        SystemButtonList result;
+        for (int i = WindowAgentBase::WindowIcon; i <= WindowAgentBase::Close; ++i) {
+            const auto role = static_cast<WindowAgentBase::SystemButton>(i);
+            if (auto button = context->systemButton(role)) {
+                result.append({role, button});
+            }
+        }
+        return result;
+    }
+
+    bool WindowAgentBasePrivate::replaceTitleBar(QObject *item) {
+        const auto cleared = systemButtons();
+        if (!context->setTitleBar(item)) {
+            return false;
+        }
+
+        QObject::disconnect(titleBarDestroyedConnection);
+        titleBarDestroyedConnection = {};
+        if (item) {
+            titleBarDestroyedConnection = QObject::connect(item, &QObject::destroyed, q_ptr,
+                                                           [this] { handleTitleBarDestroyed(); });
+        }
+
+        notifyTitleBarReplaced(item, cleared);
+        return true;
+    }
+
+    // The title bar is destroyed while this function runs. Its derived part, such as the QWidget
+    // or the QQuickItem, is already destroyed at this point, so only the QObject-level state and
+    // the pointers stored in the context are accessed.
+    void WindowAgentBasePrivate::handleTitleBarDestroyed() {
+        titleBarDestroyedConnection = {};
+        const auto cleared = systemButtons();
+        // QObject clears the title bar QPointer before it emits destroyed(), except for QWidget,
+        // whose destructor emits destroyed() earlier. setTitleBar(nullptr) would then compare
+        // equal and leave the registrations in place.
+        context->removeTitleBar();
+        notifyTitleBarDestroyed(cleared);
+    }
+
     /*!
         Destructor.
     */

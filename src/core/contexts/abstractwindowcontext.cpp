@@ -89,6 +89,13 @@ namespace QWK {
         return true;
     }
 
+    // Unlike setTitleBar(nullptr), also takes effect if the title bar pointer has already been
+    // cleared by the destruction of the title bar.
+    void AbstractWindowContext::removeTitleBar() {
+        removeSystemButtonsAndHitTestItems();
+        m_titleBar = nullptr;
+    }
+
 #ifdef Q_OS_MAC
     void AbstractWindowContext::setSystemButtonAreaCallback(const ScreenRectCallback &callback) {
         m_systemButtonAreaCallback = callback;

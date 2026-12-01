@@ -60,6 +60,7 @@ namespace QWK {
 
         inline QObject *titleBar() const;
         bool setTitleBar(QObject *obj);
+        void removeTitleBar();
 
 #ifdef Q_OS_MAC
         inline ScreenRectCallback systemButtonAreaCallback() const;
