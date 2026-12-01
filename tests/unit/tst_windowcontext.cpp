@@ -753,6 +753,20 @@ private Q_SLOTS:
     }
 
     // Only the part of a control inside the title bar takes part in hit tests.
+    // A null title bar removes the title bar and unsets the registrations.
+    void nullTitleBarRemovesTitleBar() {
+        Fixture f;
+        Item title, button, excluded;
+        QVERIFY(f.context.setTitleBar(&title));
+        QVERIFY(f.context.setSystemButton(Button::Close, &button));
+        QVERIFY(f.context.setHitTestVisible(&excluded, true));
+        QVERIFY(f.context.setTitleBar(nullptr));
+        QVERIFY(!f.context.titleBar());
+        QVERIFY(!f.context.systemButton(Button::Close));
+        QVERIFY(!f.context.isHitTestVisible(&excluded));
+        QVERIFY(!f.context.setTitleBar(nullptr));
+    }
+
     void controlsOutsideTitleBarAreIgnored() {
         Fixture f;
         Item title, inside, outside, overhang, outsideItem;
@@ -770,9 +784,12 @@ private Q_SLOTS:
         QVERIFY(!f.context.isInSystemButtons(QPoint(160, 10), &role));
         QCOMPARE(role, Button::Unknown);
 
-        // Setting the first title bar keeps the registrations.
+        // Setting the first title bar unsets the registrations as well.
         QVERIFY(f.context.setTitleBar(&title));
-        QCOMPARE(f.context.systemButton(Button::Close), &inside);
+        QVERIFY(!f.context.systemButton(Button::Close));
+        QVERIFY(f.context.setSystemButton(Button::Close, &inside));
+        QVERIFY(f.context.setSystemButton(Button::Minimize, &outside));
+        QVERIFY(f.context.setSystemButton(Button::Maximize, &overhang));
         QVERIFY(f.context.setHitTestVisible(&outsideItem, true));
 
         QVERIFY(f.context.isInSystemButtons(QPoint(160, 10), &role));

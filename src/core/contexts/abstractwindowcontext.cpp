@@ -76,19 +76,16 @@ namespace QWK {
     }
 
     bool AbstractWindowContext::setTitleBar(QObject *item) {
-        Q_ASSERT(item);
         auto org = m_titleBar;
         if (org == item) {
             return false;
         }
 
-        if (m_titleBarAssigned) {
-            // QPointer is already null after the old title is destroyed, but its
-            // registered buttons/exclusions may still live elsewhere in the window.
-            removeSystemButtonsAndHitTestItems();
-        }
+        // All system buttons and hit-test visible items are dereferenced, even if the previous
+        // title bar has been destroyed or never existed. Setting a null title bar also dereferences
+        // them.
+        removeSystemButtonsAndHitTestItems();
         m_titleBar = item;
-        m_titleBarAssigned = true;
         return true;
     }
 

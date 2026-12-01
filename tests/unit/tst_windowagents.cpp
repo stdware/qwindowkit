@@ -734,10 +734,10 @@ private Q_SLOTS:
         });
     }
 
-    void registrationsBeforeFirstTitle_data() {
+    void firstTitleClearsEarlierRegistrations_data() {
         agentRows();
     }
-    void registrationsBeforeFirstTitle() {
+    void firstTitleClearsEarlierRegistrations() {
         QFETCH(bool, quick);
         withAgent(quick, [](auto &window, auto &agent) {
             using Item = std::remove_pointer_t<decltype(agent.titleBar())>;
@@ -746,8 +746,8 @@ private Q_SLOTS:
             agent.setSystemButton(Button::Close, &button);
             agent.setHitTestVisible(&excluded);
             agent.setTitleBar(&title);
-            QCOMPARE(agent.systemButton(Button::Close), &button);
-            QVERIFY(agent.isHitTestVisible(&excluded));
+            QVERIFY(!agent.systemButton(Button::Close));
+            QVERIFY(!agent.isHitTestVisible(&excluded));
         });
     }
 };
