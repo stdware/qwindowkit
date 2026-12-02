@@ -119,6 +119,10 @@ namespace QWK {
         std::unique_ptr<WinIdChangeEventFilter> m_winIdChangeEventFilter;
 
         void removeSystemButtonsAndHitTestItems();
+
+    private:
+        // Returns whether the scene point is inside a title bar that takes part in hit tests.
+        bool titleBarContains(const QPoint &pos) const;
     };
 
     inline QObject *AbstractWindowContext::host() const {

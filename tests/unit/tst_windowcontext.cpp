@@ -478,6 +478,54 @@ private Q_SLOTS:
     }
 #endif
 
+    // Only the part of a control inside the title bar takes part in hit tests.
+    void controlsOutsideTitleBarAreIgnored() {
+        Fixture f;
+        Item title, inside, outside, overhang, outsideItem;
+        title.rect = QRect(0, 0, 200, 40);
+        inside.rect = QRect(150, 0, 40, 40);
+        outside.rect = QRect(50, 100, 40, 40);  // Completely below the title bar.
+        overhang.rect = QRect(100, 20, 40, 40); // Extends below the title bar.
+        outsideItem.rect = QRect(0, 100, 100, 40);
+        QVERIFY(f.context.setSystemButton(Button::Close, &inside));
+        QVERIFY(f.context.setSystemButton(Button::Minimize, &outside));
+        QVERIFY(f.context.setSystemButton(Button::Maximize, &overhang));
+
+        // Without a title bar, the window has no system buttons.
+        Button::SystemButton role = Button::Unknown;
+        QVERIFY(!f.context.isInSystemButtons(QPoint(160, 10), &role));
+        QCOMPARE(role, Button::Unknown);
+
+        // Setting the first title bar keeps the registrations.
+        QVERIFY(f.context.setTitleBar(&title));
+        QCOMPARE(f.context.systemButton(Button::Close), &inside);
+        QVERIFY(f.context.setHitTestVisible(&outsideItem, true));
+
+        QVERIFY(f.context.isInSystemButtons(QPoint(160, 10), &role));
+        QCOMPARE(role, Button::Close);
+        QVERIFY(!f.context.isInSystemButtons(QPoint(60, 110), &role));
+        QCOMPARE(role, Button::Unknown);
+        QVERIFY(f.context.isInSystemButtons(QPoint(110, 30), &role));
+        QCOMPARE(role, Button::Maximize);
+        QVERIFY(!f.context.isInSystemButtons(QPoint(110, 50), &role));
+
+        QVERIFY(f.context.isInTitleBarDraggableArea(QPoint(10, 10)));
+        QVERIFY(!f.context.isInTitleBarDraggableArea(QPoint(10, 110)));
+        QVERIFY(!f.context.isInTitleBarDraggableArea(QPoint(60, 110)));
+        QVERIFY(!f.context.isInTitleBarDraggableArea(QPoint(110, 30)));
+
+        // An ignored title bar takes its system buttons along.
+        title.visible = false;
+        QVERIFY(!f.context.isInSystemButtons(QPoint(160, 10), &role));
+        title.visible = true;
+        title.enabled = false;
+        QVERIFY(!f.context.isInSystemButtons(QPoint(160, 10), &role));
+        title.enabled = true;
+        title.rect.moveTopLeft(QPoint(400, 400)); // Entirely outside the window.
+        inside.rect.moveTopLeft(QPoint(410, 400));
+        QVERIFY(!f.context.isInSystemButtons(QPoint(420, 410), &role));
+    }
+
     void fixedSizeConstraints_data() {
         QTest::addColumn<QString>("mode");
         QTest::addColumn<bool>("widthFixed");

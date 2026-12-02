@@ -10,6 +10,7 @@
 #ifdef TEST_WIDGETS
 #  include <QtGui/QMouseEvent>
 #  include <QtWidgets/QApplication>
+#  include <QtWidgets/QGraphicsOpacityEffect>
 #  include <QtWidgets/QWidget>
 #  include <QWKWidgets/private/widgetitemdelegate_p.h>
 extern Q_DECL_IMPORT QWidget *qt_button_down;
@@ -387,6 +388,51 @@ private Q_SLOTS:
         QVERIFY(!context.isInTitleBarDraggableArea(QPoint(250, 10)));
         QVERIFY(!context.isInSystemButtons(buttonPoint, &role));
     }
+
+    // Only the part of a control inside the title bar takes part in hit tests. Opacity does not
+    // affect hit tests, because Qt Quick delivers input to an item regardless of its opacity.
+    void quickOutsideAndTransparentControls() {
+        QQuickWindow window;
+        window.resize(400, 300);
+        QQuickItem title(window.contentItem());
+        title.setSize(QSizeF(400, 40));
+        QQuickItem overhang(&title); // A child extends past its parent without clipping.
+        overhang.setPosition(QPointF(300, 20));
+        overhang.setSize(QSizeF(50, 40));
+        QQuickItem below(window.contentItem());
+        below.setPosition(QPointF(300, 100));
+        below.setSize(QSizeF(50, 40));
+        QQuickItem faded(&title);
+        faded.setPosition(QPointF(10, 0));
+        faded.setSize(QSizeF(50, 40));
+        faded.setOpacity(0);
+        QQuickItem fadedButton(&title);
+        fadedButton.setPosition(QPointF(200, 0));
+        fadedButton.setSize(QSizeF(50, 40));
+        fadedButton.setOpacity(0);
+
+        Context context;
+        context.setup(&window, new QWK::QuickItemDelegate());
+        QVERIFY(context.setTitleBar(&title));
+        QVERIFY(context.setSystemButton(QWK::WindowAgentBase::Close, &overhang));
+        QVERIFY(context.setSystemButton(QWK::WindowAgentBase::Minimize, &below));
+        QVERIFY(context.setSystemButton(QWK::WindowAgentBase::Maximize, &fadedButton));
+        QVERIFY(context.setHitTestVisible(&faded, true));
+
+        QWK::WindowAgentBase::SystemButton role = QWK::WindowAgentBase::Unknown;
+        QVERIFY(context.isInSystemButtons(QPoint(320, 30), &role));
+        QCOMPARE(role, QWK::WindowAgentBase::Close);
+        QVERIFY(!context.isInSystemButtons(QPoint(320, 50), &role));
+        QVERIFY(!context.isInSystemButtons(QPoint(320, 110), &role));
+        QVERIFY(context.isInSystemButtons(QPoint(210, 10), &role));
+        QCOMPARE(role, QWK::WindowAgentBase::Maximize);
+        QVERIFY(!context.isInTitleBarDraggableArea(QPoint(20, 10)));
+        QVERIFY(context.isInTitleBarDraggableArea(QPoint(100, 10)));
+
+        title.setOpacity(0);
+        QVERIFY(context.isInTitleBarDraggableArea(QPoint(100, 10)));
+        QVERIFY(context.isInSystemButtons(QPoint(210, 10), &role));
+    }
 #endif
 
 #ifdef TEST_WIDGETS
@@ -499,6 +545,57 @@ private Q_SLOTS:
         QCOMPARE(window.childAt(QPoint(250, 10)), nullptr);
         QVERIFY(!context.isInTitleBarDraggableArea(QPoint(250, 10)));
         QVERIFY(!context.isInSystemButtons(buttonPoint, &role));
+    }
+
+    // Only the part of a control inside the title bar takes part in hit tests. Opacity does not
+    // affect hit tests, because a graphics effect changes only the painting of a widget.
+    void widgetOutsideAndTransparentControls() {
+        QWidget window;
+        window.resize(400, 300);
+        auto title = new QWidget(&window);
+        title->setGeometry(0, 0, 400, 40);
+        auto faded = new QWidget(title);
+        faded->setGeometry(10, 0, 50, 40);
+        auto fadedEffect = new QGraphicsOpacityEffect(faded);
+        fadedEffect->setOpacity(0);
+        faded->setGraphicsEffect(fadedEffect);
+        auto fadedButton = new QWidget(title);
+        fadedButton->setGeometry(200, 0, 50, 40);
+        auto buttonEffect = new QGraphicsOpacityEffect(fadedButton);
+        buttonEffect->setOpacity(0);
+        fadedButton->setGraphicsEffect(buttonEffect);
+        // Siblings of the title bar, therefore not clipped by it.
+        auto overhang = new QWidget(&window);
+        overhang->setGeometry(300, 20, 50, 40);
+        auto below = new QWidget(&window);
+        below->setGeometry(300, 100, 50, 40);
+        window.show();
+
+        QCOMPARE(window.childAt(20, 10), faded); // Qt input delivery as reference.
+        QCOMPARE(window.childAt(320, 50), overhang);
+
+        Context context;
+        context.setup(&window, new QWK::WidgetItemDelegate());
+        QVERIFY(context.setTitleBar(title));
+        QVERIFY(context.setSystemButton(QWK::WindowAgentBase::Close, overhang));
+        QVERIFY(context.setSystemButton(QWK::WindowAgentBase::Minimize, below));
+        QVERIFY(context.setSystemButton(QWK::WindowAgentBase::Maximize, fadedButton));
+        QVERIFY(context.setHitTestVisible(faded, true));
+
+        QWK::WindowAgentBase::SystemButton role = QWK::WindowAgentBase::Unknown;
+        QVERIFY(context.isInSystemButtons(QPoint(320, 30), &role));
+        QCOMPARE(role, QWK::WindowAgentBase::Close);
+        QVERIFY(!context.isInSystemButtons(QPoint(320, 50), &role));
+        QVERIFY(!context.isInSystemButtons(QPoint(320, 110), &role));
+        QVERIFY(context.isInSystemButtons(QPoint(210, 10), &role));
+        QCOMPARE(role, QWK::WindowAgentBase::Maximize);
+        QVERIFY(!context.isInTitleBarDraggableArea(QPoint(20, 10)));
+        QVERIFY(context.isInTitleBarDraggableArea(QPoint(100, 10)));
+
+        auto titleEffect = new QGraphicsOpacityEffect(title);
+        titleEffect->setOpacity(0);
+        title->setGraphicsEffect(titleEffect);
+        QVERIFY(context.isInTitleBarDraggableArea(QPoint(100, 10)));
     }
 #endif
 };

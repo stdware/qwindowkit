@@ -82,6 +82,11 @@ namespace QWK {
     bool AbstractWindowContext::isInSystemButtons(const QPoint &pos,
                                                   WindowAgentBase::SystemButton *button) const {
         *button = WindowAgentBase::Unknown;
+        // System buttons are part of the title bar. The part of a button outside the title bar
+        // is client area, and the window has no system buttons without a title bar.
+        if (!titleBarContains(pos)) {
+            return false;
+        }
         for (int i = WindowAgentBase::WindowIcon; i <= WindowAgentBase::Close; ++i) {
             auto currentButton = m_systemButtons[i];
             if (!currentButton || !m_delegate->isVisible(currentButton) || !m_delegate->isEnabled(currentButton)) {
@@ -95,8 +100,8 @@ namespace QWK {
         return false;
     }
 
-    bool AbstractWindowContext::isInTitleBarDraggableArea(const QPoint &pos) const {
-        if (!m_titleBar) {
+    bool AbstractWindowContext::titleBarContains(const QPoint &pos) const {
+        if (!m_titleBar || !m_windowHandle) {
             // There's no title bar at all, the mouse will always be in the client area.
             return false;
         }
@@ -112,8 +117,13 @@ namespace QWK {
             // also treat it as there's no title bar.
             return false;
         }
+        return m_delegate->containsScenePoint(m_titleBar, pos);
+    }
 
-        if (!m_delegate->containsScenePoint(m_titleBar, pos)) {
+    bool AbstractWindowContext::isInTitleBarDraggableArea(const QPoint &pos) const {
+        // Hit-test visible items outside the title bar have no effect, because only the
+        // title bar is draggable.
+        if (!titleBarContains(pos)) {
             return false;
         }
 
