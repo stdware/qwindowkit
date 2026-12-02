@@ -52,6 +52,27 @@ hook and receive the same input, so at most one of them can be right.
 safe today because a null window yields a null `xdg_toplevel` and the function returns early, but
 the X11 path had the same shape and did crash; it has since been given an explicit guard.
 
+## Code without offline unit tests
+
+**Directory:** `tests/unit/`
+**Status:** recorded on 2026-12-02 after the unit test coverage extension. The suites run on the offscreen platform and were measured on macOS only.
+
+The following code has no offline unit test, for the stated reasons:
+
+- `Win32WindowContext`, `qwindowkit_windows.cpp`, `windows10borderhandler_p.h`, `widgetwindowagent_win.cpp`, `quickwindowagent_win.cpp` and `styleagent_win.cpp`: the code is compiled only on Windows, and its behavior depends on native window messages and DWM, which the offscreen platform does not provide. An offline test requires the message handling to be separated from the window procedure first.
+- `CocoaWindowContext` and the platform hook of `styleagent_mac.mm`: the offscreen platform provides no `NSView` for a window handle, and its event dispatcher does not run the Core Foundation run loop that delivers distributed notifications.
+- `LinuxX11Context`, `LinuxWaylandContext`, `qwindowkit_linux.cpp` and `styleagent_linux.cpp`: the code is compiled only on Linux, and neither development machine compiles it.
+
+The resize-edge and cursor branch of `QtWindowContext` is compiled out on macOS. `tst_qtwindowcontext` executes the branch on Windows and Linux. On macOS, the branch was verified by temporarily disabling the macOS branch in `qtwindowcontext.cpp` and in the test.
+
+Known defects on `main` are deliberately not asserted by the tests, because an assertion would encode the defect:
+
+- `QuickItemDelegate::mapGeometryToScene()` maps the item origin to the scene but keeps the untransformed item size, therefore scaled or rotated items have a wrong hit-test rectangle. The `safe-fixes` branch fixes this in `0032de2`.
+- The Quick system button area is not updated if an ancestor item moves, because only the area item itself is observed. The `safe-fixes` branch fixes this in `8cd738b`.
+- `notifyAllStyleAgents()` in `styleagent_mac.mm` iterates the agent registry while a signal receiver may destroy an agent, and it calls `notifyAccentColorChanged()` on an agent that the theme signal may already have destroyed. The `safe-fixes` branch fixes this in `551a97e`.
+
+`AbstractWindowContext::DefaultColorsHook` has no caller and is not tested. Its colors are converted through `QColor(QRgb)`, which discards the alpha channel. The `safe-fixes` branch removes the hook in `0aefde1`.
+
 ## Documentation install ignores `DESTDIR`
 
 **File:** `cmake/AddDoxygenDocs.cmake`
