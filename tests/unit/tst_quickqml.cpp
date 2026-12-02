@@ -114,6 +114,10 @@ namespace {
                     && !windowAgent.isHitTestVisible(closeButton)
             }
 
+            function readAttribute(key) {
+                return windowAgent.windowAttribute(key)
+            }
+
             function excludeMenu(excluded) {
                 windowAgent.setHitTestVisible(menu, excluded)
                 return windowAgent.isHitTestVisible(menu)
@@ -191,6 +195,17 @@ private Q_SLOTS:
         QCOMPARE(agent->systemButton(QWK::WindowAgentBase::Close), item("close"));
         QVERIFY(agent->isHitTestVisible(item("menu")));
         QCOMPARE(agent->windowAttribute(QStringLiteral("alpha")).toInt(), 7);
+
+        // Attributes written from QML can be read back from QML.
+        QVariant attribute;
+        QVERIFY(QMetaObject::invokeMethod(window, "readAttribute",
+                                          Q_RETURN_ARG(QVariant, attribute),
+                                          Q_ARG(QVariant, QStringLiteral("alpha"))));
+        QCOMPARE(attribute.toInt(), 7);
+        QVERIFY(QMetaObject::invokeMethod(window, "readAttribute",
+                                          Q_RETURN_ARG(QVariant, attribute),
+                                          Q_ARG(QVariant, QStringLiteral("missing"))));
+        QVERIFY(!attribute.isValid());
 
         // The registrations from QML drive the hit tests of the context.
         auto context = UnitContext::last;

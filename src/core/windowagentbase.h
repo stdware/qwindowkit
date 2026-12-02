@@ -31,7 +31,7 @@ namespace QWK {
         };
         Q_ENUM(SystemButton)
 
-        QVariant windowAttribute(const QString &key) const;
+        Q_INVOKABLE QVariant windowAttribute(const QString &key) const;
         Q_INVOKABLE bool setWindowAttribute(const QString &key, const QVariant &attribute);
 
     public Q_SLOTS:
