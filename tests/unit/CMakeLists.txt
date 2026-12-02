@@ -105,5 +105,9 @@ if(QWINDOWKIT_BUILD_WIDGETS OR QWINDOWKIT_BUILD_QUICK)
         # Transformed items are created from QML.
         find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Qml REQUIRED)
         target_link_libraries(tst_itemdelegates PRIVATE Qt${QT_VERSION_MAJOR}::Qml)
+
+        # The QML type registration and the QML API of WindowAgent.
+        qwk_add_unit_test(tst_quickqml quick.qml.unit 5)
+        target_link_libraries(tst_quickqml PRIVATE QWKQuick Qt${QT_VERSION_MAJOR}::Qml)
     endif()
 endif()
