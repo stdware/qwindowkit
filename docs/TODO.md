@@ -21,22 +21,25 @@ The X11 implementation in `x11context.cpp` converts the same global position to 
 ## Code without offline unit tests
 
 **Directory:** `tests/unit/`
-**Status:** recorded on 2026-12-02 after the unit test coverage extension. The suites run on the offscreen platform and were measured on macOS only.
+**Status:** recorded on 2026-12-02 after the unit test coverage extension and updated after the port of the remaining `safe-fixes` commits. The suites run on the offscreen platform and were measured on macOS only.
 
 The following code has no offline unit test, for the stated reasons:
 
-- `Win32WindowContext`, `windows10borderhandler_p.h`, `widgetwindowagent_win.cpp`, `quickwindowagent_win.cpp` and `styleagent_win.cpp`: the code is compiled only on Windows, and its behavior depends on native window messages and DWM, which the offscreen platform does not provide. An offline test requires the message handling to be separated from the window procedure first.
+- `Win32WindowContext`, `windows10borderhandler_p.h`, `widgetwindowagent_win.cpp`, `quickwindowagent_win.cpp` and `styleagent_win.cpp`: the code is compiled only on Windows, and its behavior depends on native window messages and DWM, which the offscreen platform does not provide. The native integration tests in `tests/windows/`, `tests/widgetborder/`, `tests/quickborder/` and `tests/fallbackcursor/` cover this code with real HWNDs. These tests are compiled and run only on Windows, and none of them has been run on Windows after the port to `main`.
 - `Private::readRegistryDword()` in `qwindowkit_windows.cpp` is covered by `tst_windowsregistry`, which is compiled and run only on Windows. The test writes values under a volatile key below `HKEY_CURRENT_USER` and has not been run on the macOS development machine.
-- The forwarding and lifetime behavior of the Widgets border handler in `widgetwindowagent_win.cpp` is covered by `tests/widgetborder`, which is compiled and run only on Windows with system borders enabled. The test has not been run on the macOS development machine. The lifetime check in `QWKHookedWndProc` after `Win32WindowContext::windowProc()` has no test.
-- `CocoaWindowContext` and the platform hook of `styleagent_mac.mm`: the offscreen platform provides no `NSView` for a window handle, and its event dispatcher does not run the Core Foundation run loop that delivers distributed notifications.
+- `CocoaWindowContext` and the platform hook of `styleagent_mac.mm`: the offscreen platform provides no `NSView` for a window handle, and its event dispatcher does not run the Core Foundation run loop that delivers distributed notifications. The dispatch of the macOS StyleAgent registry and the system button area observer are covered through `tst_styleagent`, `tst_screenrectcallback` and `tst_quicksystembuttonarea`. The manual acceptance procedures in `tests/manual/` for title bar double-clicks and the removed Cocoa method replacements have not been performed. On macOS, the Widgets and Qt Quick examples were only started on the Cocoa platform for a few seconds without crashes.
 - `X11Context`, `WaylandContext`, `qwindowkit_x11.cpp`, `qwindowkit_wayland.cpp` and `styleagent_linux.cpp`: the code is compiled only on Linux, and neither development machine compiles it.
 
-The resize-edge and cursor branch of `QtWindowContext` is compiled out on macOS. `tst_qtwindowcontext` executes the branch on Windows and Linux. On macOS, the branch was verified by temporarily disabling the macOS branch in `qtwindowcontext.cpp` and in the test.
+The resize-edge and cursor branch of `QtWindowContext` is compiled out on macOS. `tst_qtwindowcontext` executes the branch on Windows and Linux, and `tests/fallbackcursor` executes the cursor restoration of both delegates on Windows. On macOS, both tests were verified by temporarily disabling the macOS branch in `qtwindowcontext.cpp` and in the test, and by registering `tests/fallbackcursor` temporarily. `tests/fallbackcursor` contains no Windows API call, but it is registered only on Windows, because its offscreen variant has not been run on Linux.
 
-Known defects on `main` are deliberately not asserted by the tests, because an assertion would encode the defect:
+The receiver deletion in the `WinIdChange` event filters of `winidchangeeventfilter.cpp` and `widgetitemdelegate.cpp` is platform independent but covered only by `windows.windowlifetime`, which runs only on Windows. A test on the offscreen platform requires a substitute context that deletes the receiver from a shared event filter.
 
-- The Quick system button area is not updated if an ancestor item moves or is transformed, or if the `transform` list of the area item changes, because only the geometry and the scale, rotation and transform origin of the area item itself are observed. The `safe-fixes` branch fixes the ancestor observation in `8cd738b`.
-- `notifyAllStyleAgents()` in `styleagent_mac.mm` iterates the agent registry while a signal receiver may destroy an agent, and it calls `notifyAccentColorChanged()` on an agent that the theme signal may already have destroyed. The `safe-fixes` branch fixes this in `551a97e`.
+## Windows StyleAgent: nested notifications deliver stale values
+
+**File:** `src/core/style/styleagent_win.cpp`
+**Status:** found by code reading during the port of `551a97e`. Not reproduced.
+
+`notifyAllStyleAgents()` on Windows iterates a snapshot of the agents and checks the membership of each agent before each signal, therefore a destroyed agent is never accessed. The function reads the theme and the accent color once before the loop. If a signal receiver processes a nested system notification, for example by running a modal event loop, the nested call delivers the new values, and the outer loop then continues to deliver the old values to the remaining agents, whose final state is stale. `styleagent_mac.mm` avoids this with `Private::StyleAgentRegistry`, which cancels an outdated batch. Using the same registry on Windows fixes the defect. The fix was not part of the port, because `551a97e` changes only macOS and the Windows code cannot be compiled on the development machine.
 
 ## Hit-test cases without handling
 
