@@ -41,6 +41,9 @@ if(NOT QWINDOWKIT_BUILD_STATIC)
     target_include_directories(tst_qtwindowcontext PRIVATE ../../src/core ../../src/core/shared)
 endif()
 
+qwk_add_unit_test(tst_systemwindow core.systemwindow.unit 14)
+qwk_add_unit_test(tst_winidfilter core.winidfilter.unit 6)
+
 if(QWINDOWKIT_BUILD_WIDGETS OR QWINDOWKIT_BUILD_QUICK)
     set(_agent_passes 2) # Qt Test initialization and cleanup.
     if(QWINDOWKIT_BUILD_WIDGETS)
