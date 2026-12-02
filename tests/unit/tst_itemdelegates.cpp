@@ -327,6 +327,47 @@ private Q_SLOTS:
         QCOMPARE(delegate.mapGeometryToScene(item("nested")), QRect(200, 20, 40, 20));
     }
 #endif
+
+#ifdef TEST_WIDGETS
+    // Qt delivers a point only to a widget that contains it in its own rectangle and mask and
+    // in those of every ancestor. Hit tests follow the same rule.
+    void widgetClippedAndMaskedHitTests() {
+        QWidget window;
+        window.resize(400, 300);
+        auto title = new QWidget(&window);
+        title->setGeometry(0, 0, 400, 40);
+        auto container = new QWidget(title);
+        container->setGeometry(0, 0, 100, 40);
+        auto clipped = new QWidget(container);
+        clipped->setGeometry(80, 0, 60, 30); // Extends past the right edge of the container.
+        auto masked = new QWidget(title);
+        masked->setGeometry(200, 0, 40, 40);
+        masked->setMask(QRegion(0, 0, 20, 20));
+        window.show();
+
+        // Qt input delivery as reference.
+        QCOMPARE(window.childAt(90, 10), clipped);
+        QCOMPARE(window.childAt(120, 10), title);
+        QCOMPARE(window.childAt(205, 5), masked);
+        QCOMPARE(window.childAt(230, 30), title);
+
+        Context context;
+        context.setup(&window, new QWK::WidgetItemDelegate());
+        QVERIFY(context.setTitleBar(title));
+        QVERIFY(context.setSystemButton(QWK::WindowAgentBase::Close, clipped));
+        QVERIFY(context.setHitTestVisible(masked, true));
+
+        QWK::WindowAgentBase::SystemButton role = QWK::WindowAgentBase::Unknown;
+        QVERIFY(context.isInSystemButtons(QPoint(90, 10), &role));
+        QVERIFY(!context.isInSystemButtons(QPoint(120, 10), &role));
+        QVERIFY(context.isInTitleBarDraggableArea(QPoint(120, 10)));
+        QVERIFY(!context.isInTitleBarDraggableArea(QPoint(205, 5)));
+        QVERIFY(context.isInTitleBarDraggableArea(QPoint(230, 30)));
+
+        QWK::WidgetItemDelegate delegate;
+        QCOMPARE(delegate.mapGeometryToScene(clipped), QRect(80, 0, 60, 30));
+    }
+#endif
 };
 
 int main(int argc, char **argv) {

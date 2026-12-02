@@ -56,6 +56,23 @@ namespace QWK {
         return {originPoint, size};
     }
 
+    bool WidgetItemDelegate::containsScenePoint(const QObject *obj, const QPoint &pos) const {
+        // Qt clips a widget to its ancestors and to the masks of all of them, and delivers a
+        // point to a widget only inside this area. The same rule applies to hit tests.
+        auto widget = static_cast<const QWidget *>(obj);
+        const QWidget *window = widget->window();
+        for (auto w = widget;; w = w->parentWidget()) {
+            const QPoint local = w->mapFrom(window, pos);
+            if (!w->rect().contains(local))
+                return false;
+            const QRegion mask = w->mask();
+            if (!mask.isEmpty() && !mask.contains(local))
+                return false;
+            if (w == window)
+                return true;
+        }
+    }
+
     QWindow *WidgetItemDelegate::hostWindow(const QObject *host) const {
         return static_cast<const QWidget *>(host)->windowHandle();
     }

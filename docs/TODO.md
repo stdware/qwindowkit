@@ -40,12 +40,13 @@ Known defects on `main` are deliberately not asserted by the tests, because an a
 
 ## Hit-test cases without handling
 
-**File:** `src/quick/quickitemdelegate.cpp`
+**Files:** `src/quick/quickitemdelegate.cpp`, `src/widgets/widgetitemdelegate.cpp`
 **Status:** recorded on 2026-12-02 after the transformed hit-test fix. Unverified against Qt input delivery.
 
-Hit tests follow the full item transform and the containment mask in Qt Quick. The following case is not handled:
+Hit tests follow the full item transform and the containment mask in Qt Quick, and the rectangles and masks of the widget and all its ancestors in Qt Widgets. The following cases are not handled:
 
 - An ancestor with `clip: true` in Qt Quick. Whether Qt Quick input delivery excludes points outside a clipping ancestor has not been verified for the supported Qt versions.
+- A widget with `Qt::WA_TransparentForMouseEvents`. Qt delivers no mouse event to such a widget, but a hit test still reports the widget.
 
 ## Documentation install ignores `DESTDIR`
 
