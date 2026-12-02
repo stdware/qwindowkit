@@ -512,6 +512,34 @@ private Q_SLOTS:
         QVERIFY(!agent.systemButtonArea());
         QVERIFY(!ctx->systemButtonAreaCallback());
     }
+
+    void quickSystemButtonAreaFollowsTransform() {
+        QQuickWindow window;
+        QQuickItem title(window.contentItem());
+        title.setSize(QSizeF(400, 40));
+        QQuickItem area(&title);
+        area.setPosition(QPointF(10, 5));
+        area.setSize(QSizeF(60, 20));
+        area.setTransformOrigin(QQuickItem::TopLeft);
+        area.setScale(2);
+        QWK::QuickWindowAgent agent;
+        QVERIFY(agent.setup(&window));
+        agent.setTitleBar(&title);
+        agent.setSystemButtonArea(&area);
+        // The native buttons are centered in the scene bounding rectangle of the area.
+        QCOMPARE(UnitContext::last->systemButtonAreaCallback()(QSize()), QRect(10, 5, 120, 40));
+
+        // Transform changes of the area notify the platform like geometry changes.
+        const QString changed = QStringLiteral("system-button-area");
+        auto &hooks = UnitContext::last->hooks;
+        hooks.clear();
+        area.setRotation(90); // Rotation about the top-left corner.
+        QCOMPARE(hooks, QStringList({changed}));
+        QCOMPARE(UnitContext::last->systemButtonAreaCallback()(QSize()), QRect(-30, 5, 40, 120));
+        area.setScale(1);
+        area.setTransformOrigin(QQuickItem::Center);
+        QCOMPARE(hooks, QStringList({changed, changed, changed}));
+    }
 #endif
 };
 

@@ -30,10 +30,16 @@ namespace QWK {
                 &SystemButtonAreaItemHandler::updateSystemButtonArea);
         connect(item, &QQuickItem::heightChanged, this,
                 &SystemButtonAreaItemHandler::updateSystemButtonArea);
+        connect(item, &QQuickItem::scaleChanged, this,
+                &SystemButtonAreaItemHandler::updateSystemButtonArea);
+        connect(item, &QQuickItem::rotationChanged, this,
+                &SystemButtonAreaItemHandler::updateSystemButtonArea);
+        connect(item, &QQuickItem::transformOriginChanged, this,
+                &SystemButtonAreaItemHandler::updateSystemButtonArea);
 
         connect(item, &QObject::destroyed, this, [ctx] { ctx->setSystemButtonAreaCallback({}); });
         ctx->setSystemButtonAreaCallback([area = QPointer<QQuickItem>(item)](const QSize &) {
-            return area ? QRectF(area->mapToScene(QPointF(0, 0)), area->size()).toRect() : QRect();
+            return area ? area->mapRectToScene(QRectF(QPointF(), area->size())).toRect() : QRect();
         });
     }
 

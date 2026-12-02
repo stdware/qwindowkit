@@ -32,7 +32,12 @@ namespace QWK {
         // Item property query
         virtual bool isEnabled(const QObject *obj) const = 0;
         virtual bool isVisible(const QObject *obj) const = 0;
+        // Returns the bounding rectangle of the item in scene coordinates. A transformed item
+        // covers only part of the rectangle, therefore hit tests use containsScenePoint().
         virtual QRect mapGeometryToScene(const QObject *obj) const = 0;
+        // Returns whether the scene point hits the item. The default implementation tests the
+        // bounding rectangle.
+        virtual bool containsScenePoint(const QObject *obj, const QPoint &pos) const;
 
         // Host property query
         virtual QWindow *hostWindow(const QObject *host) const = 0;

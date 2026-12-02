@@ -35,9 +35,18 @@ The resize-edge and cursor branch of `QtWindowContext` is compiled out on macOS.
 
 Known defects on `main` are deliberately not asserted by the tests, because an assertion would encode the defect:
 
-- `QuickItemDelegate::mapGeometryToScene()` maps the item origin to the scene but keeps the untransformed item size, therefore scaled or rotated items have a wrong hit-test rectangle. The `safe-fixes` branch fixes this in `0032de2`.
-- The Quick system button area is not updated if an ancestor item moves, because only the area item itself is observed. The `safe-fixes` branch fixes this in `8cd738b`.
+- The Quick system button area is not updated if an ancestor item moves or is transformed, or if the `transform` list of the area item changes, because only the geometry and the scale, rotation and transform origin of the area item itself are observed. The `safe-fixes` branch fixes the ancestor observation in `8cd738b`.
 - `notifyAllStyleAgents()` in `styleagent_mac.mm` iterates the agent registry while a signal receiver may destroy an agent, and it calls `notifyAccentColorChanged()` on an agent that the theme signal may already have destroyed. The `safe-fixes` branch fixes this in `551a97e`.
+
+## Hit-test cases without handling
+
+**File:** `src/quick/quickitemdelegate.cpp`
+**Status:** recorded on 2026-12-02 after the transformed hit-test fix. Unverified against Qt input delivery.
+
+Hit tests follow the full item transform and the containment mask in Qt Quick. The following case is not handled:
+
+- An ancestor with `clip: true` in Qt Quick. Whether Qt Quick input delivery excludes points outside a clipping ancestor has not been verified for the supported Qt versions.
+
 ## Documentation install ignores `DESTDIR`
 
 **File:** `cmake/AddDoxygenDocs.cmake`

@@ -23,9 +23,24 @@ namespace QWK {
 
     QRect QuickItemDelegate::mapGeometryToScene(const QObject *obj) const {
         auto item = static_cast<const QQuickItem *>(obj);
-        const QPointF originPoint = item->mapToScene(QPointF(0.0, 0.0));
-        const QSizeF size = item->size();
-        return QRectF(originPoint, size).toRect();
+        return item->mapRectToScene(QRectF(QPointF(), item->size())).toRect();
+    }
+
+    bool QuickItemDelegate::containsScenePoint(const QObject *obj, const QPoint &pos) const {
+        auto item = static_cast<const QQuickItem *>(obj);
+        // The inverse of the full item-to-scene transform, including all ancestors, maps the
+        // point to item coordinates. The scene bounding rectangle of a rotated item also
+        // contains empty corners.
+        bool invertible = false;
+        const QTransform sceneToItem = item->itemTransform(nullptr, nullptr).inverted(&invertible);
+        if (!invertible) {
+            // A collapsed item, for example with scale 0, has no hit area. QTransform::inverted()
+            // returns the identity in this case.
+            return false;
+        }
+        // QQuickItem::contains() is the containment test of Qt Quick input delivery, which
+        // also applies the containment mask.
+        return item->contains(sceneToItem.map(QPointF(pos)));
     }
 
     QWindow *QuickItemDelegate::hostWindow(const QObject *host) const {

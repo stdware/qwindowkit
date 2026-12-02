@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <limits>
+#include <memory>
 
 #include <QtTest/QTest>
 #include <QWKCore/private/abstractwindowcontext_p.h>
@@ -16,6 +17,8 @@ extern Q_DECL_IMPORT QWidget *qt_button_down;
 #  include <QtGui/QGuiApplication>
 #endif
 #ifdef TEST_QUICK
+#  include <QtQml/QQmlComponent>
+#  include <QtQml/QQmlEngine>
 #  include <QtQuick/QQuickItem>
 #  include <QtQuick/QQuickWindow>
 #  include <QWKQuick/private/quickitemdelegate_p.h>
@@ -234,6 +237,94 @@ private Q_SLOTS:
         QCOMPARE(context.handles, (QList<QPair<WId, WId>>{
                                       {window.winId(), 0}
         }));
+    }
+
+    // Hit tests use the full item-to-scene transform: the item properties scale and rotation,
+    // the transform list, and the transforms of all ancestors.
+    void quickTransformedHitTests() {
+        QQuickWindow window;
+        window.resize(400, 300);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick 2.15
+            Item {
+                width: 400; height: 300
+                Item { objectName: "title"; width: 400; height: 300 }
+                Item { objectName: "rotated"; x: 100; y: 100; width: 80; height: 20; rotation: 90 }
+                Item {
+                    objectName: "scaled"; x: 10; y: 200; width: 50; height: 20
+                    scale: 2; transformOrigin: Item.TopLeft
+                }
+                Item {
+                    scale: 2; transformOrigin: Item.TopLeft
+                    Item { objectName: "nested"; x: 100; y: 10; width: 20; height: 10 }
+                }
+                Item {
+                    objectName: "listed"; x: 300; y: 250; width: 20; height: 20
+                    transform: Translate { x: 50 }
+                }
+                Item { objectName: "collapsed"; x: 20; y: 20; width: 50; height: 50; scale: 0 }
+                Item {
+                    objectName: "masked"; x: 250; y: 150; width: 100; height: 40
+                    containmentMask: maskArea
+                    Item { id: maskArea; width: 10; height: 10 }
+                }
+                Item { objectName: "tilted"; x: 100; y: 100; width: 200; height: 20; rotation: 45 }
+            }
+        )",
+                          QUrl());
+        std::unique_ptr<QQuickItem> root(qobject_cast<QQuickItem *>(component.create()));
+        QVERIFY2(root, qPrintable(component.errorString()));
+        root->setParentItem(window.contentItem());
+        const auto item = [&](const char *name) {
+            return root->findChild<QQuickItem *>(QString::fromLatin1(name));
+        };
+
+        Context context;
+        context.setup(&window, new QWK::QuickItemDelegate());
+        QVERIFY(context.setTitleBar(item("title")));
+        QVERIFY(context.setSystemButton(QWK::WindowAgentBase::Close, item("rotated")));
+        for (auto name : {"scaled", "nested", "listed", "collapsed", "masked"})
+            QVERIFY(context.setHitTestVisible(item(name), true));
+
+        // The rotated button covers x 130..150 and y 70..150.
+        QWK::WindowAgentBase::SystemButton role = QWK::WindowAgentBase::Unknown;
+        QVERIFY(context.isInSystemButtons(QPoint(140, 80), &role));
+        QCOMPARE(role, QWK::WindowAgentBase::Close);
+        QVERIFY(!context.isInSystemButtons(QPoint(105, 110), &role));
+        QVERIFY(context.isInTitleBarDraggableArea(QPoint(105, 110)));
+        QVERIFY(!context.isInTitleBarDraggableArea(QPoint(140, 80)));
+
+        const QList<QPair<QPoint, bool>> cases = {
+            {QPoint(100, 235), false}, // scaled: x 10..110, y 200..240
+            {QPoint(115, 235), true},
+            {QPoint(230, 35),  false}, // nested: scaled by its parent to x 200..240, y 20..40
+            {QPoint(205, 15),  true },
+            {QPoint(360, 260), false}, // listed: translated to x 350..370, y 250..270
+            {QPoint(310, 260), true },
+            {QPoint(60, 60),   true }, // collapsed: scale 0 has no hit area
+            {QPoint(30, 30),   true }, // Inside the local rectangle under an identity fallback.
+            {QPoint(255, 155), false}, // masked: only the 10x10 mask hits
+            {QPoint(300, 170), true },
+        };
+        for (const auto &c : cases)
+            QVERIFY2(context.isInTitleBarDraggableArea(c.first) == c.second,
+                     qPrintable(QStringLiteral("(%1, %2)").arg(c.first.x()).arg(c.first.y())));
+
+        // A title bar rotated by 45 degrees about its center (200, 110) runs from the top left
+        // to the bottom right. Its scene bounding rectangle, x 122..278 and y 32..188, includes
+        // empty top-right and bottom-left corners.
+        Context tiltedContext;
+        tiltedContext.setup(&window, new QWK::QuickItemDelegate());
+        QVERIFY(tiltedContext.setTitleBar(item("tilted")));
+        QVERIFY(tiltedContext.isInTitleBarDraggableArea(QPoint(200, 110)));
+        QVERIFY(tiltedContext.isInTitleBarDraggableArea(QPoint(235, 145)));
+        QVERIFY(!tiltedContext.isInTitleBarDraggableArea(QPoint(270, 45)));
+
+        QWK::QuickItemDelegate delegate;
+        QCOMPARE(delegate.mapGeometryToScene(item("rotated")), QRect(130, 70, 20, 80));
+        QCOMPARE(delegate.mapGeometryToScene(item("nested")), QRect(200, 20, 40, 20));
     }
 #endif
 };
