@@ -193,6 +193,119 @@ private Q_SLOTS:
         QCOMPARE(f.delegate->operations, QStringList({"flags", "flags", "flags"}));
         QVERIFY(!f.window.isVisible());
     }
+
+    void titleDragStartsMoveOnFirstMotion() {
+        Fixture f;
+        QVERIFY(f.mouse(QEvent::MouseButtonPress, QPoint(50, 20), Qt::LeftButton));
+        // The system move starts with the first motion, never on the press alone.
+        QVERIFY(f.mouse(QEvent::MouseMove, QPoint(60, 25), Qt::NoButton));
+        QVERIFY(f.accepted);
+        QVERIFY(f.mouse(QEvent::MouseMove, QPoint(80, 150), Qt::NoButton));
+        QVERIFY(f.mouse(QEvent::MouseButtonRelease, QPoint(80, 150), Qt::LeftButton));
+        QVERIFY(f.accepted);
+        QVERIFY(!f.mouse(QEvent::MouseMove, QPoint(80, 150), Qt::NoButton));
+        QVERIFY(!f.accepted);
+        QVERIFY(f.delegate->operations.isEmpty());
+        QVERIFY(f.context.menus.isEmpty());
+    }
+
+    void clientPressNeverStartsMove() {
+        Fixture f;
+        QVERIFY(!f.mouse(QEvent::MouseButtonPress, QPoint(50, 100), Qt::LeftButton));
+        QVERIFY(!f.mouse(QEvent::MouseMove, QPoint(50, 20), Qt::NoButton));
+        QVERIFY(!f.accepted);
+        QVERIFY(!f.mouse(QEvent::MouseButtonRelease, QPoint(50, 20), Qt::LeftButton));
+        QVERIFY(f.delegate->operations.isEmpty());
+    }
+
+    void systemMenuEndsTitlePress() {
+        Fixture f;
+        QVERIFY(f.mouse(QEvent::MouseButtonPress, QPoint(50, 20), Qt::RightButton));
+        QCOMPARE(f.context.menus.size(), 1);
+        // The menu leaves the filter idle: motion does not move the window.
+        QVERIFY(!f.mouse(QEvent::MouseMove, QPoint(60, 25), Qt::NoButton));
+        QVERIFY(f.mouse(QEvent::MouseButtonRelease, QPoint(60, 25), Qt::RightButton));
+        QCOMPARE(f.context.menus.size(), 1);
+    }
+
+    void nonMouseEventsAreIgnored() {
+        Fixture f;
+        for (auto type : {QEvent::KeyPress, QEvent::Enter, QEvent::HoverMove, QEvent::Wheel}) {
+            QEvent event(type);
+            event.setAccepted(false);
+            QVERIFY(!f.context.sharedDispatch(&f.window, &event));
+            QVERIFY(!event.isAccepted());
+        }
+        QVERIFY(f.delegate->operations.isEmpty());
+    }
+
+    // Resize edges and cursor shapes require a visible, windowed host.
+    void edgesAndCursorOnVisibleWindow() {
+        const auto cursor = [](Qt::CursorShape shape) {
+            return QStringLiteral("cursor:%1").arg(int(shape));
+        };
+        Fixture f;
+        f.window.show();
+        QCOMPARE(f.window.visibility(), QWindow::Windowed);
+        QCOMPARE(f.window.size(), QSize(300, 200));
+
+        for (const QPoint &point : {QPoint(150, 100), QPoint(2, 2), QPoint(297, 2), QPoint(2, 100),
+                                    QPoint(150, 2), QPoint(150, 100), QPoint(151, 100),
+                                    QPoint(297, 197), QPoint(2, 197), QPoint(150, 197)}) {
+            QVERIFY(!f.mouse(QEvent::MouseMove, point, Qt::NoButton));
+        }
+#ifdef Q_OS_MACOS
+        QVERIFY(f.delegate->operations.isEmpty()); // The system provides resizing and cursors.
+        QVERIFY(!f.mouse(QEvent::MouseButtonPress, QPoint(2, 100), Qt::LeftButton));
+        QVERIFY(!f.mouse(QEvent::MouseButtonRelease, QPoint(2, 100), Qt::LeftButton));
+        QVERIFY(f.mouse(QEvent::MouseButtonPress, QPoint(2, 20), Qt::LeftButton));
+        QVERIFY(f.mouse(QEvent::MouseButtonRelease, QPoint(2, 20), Qt::LeftButton));
+#else
+        // The first centered motion restores nothing because no shape has been set yet.
+        QCOMPARE(f.delegate->operations,
+                 QStringList({cursor(Qt::SizeFDiagCursor), cursor(Qt::SizeBDiagCursor),
+                              cursor(Qt::SizeHorCursor), cursor(Qt::SizeVerCursor),
+                              "restore-cursor", cursor(Qt::SizeFDiagCursor),
+                              cursor(Qt::SizeBDiagCursor), cursor(Qt::SizeVerCursor)}));
+        f.delegate->operations.clear();
+
+        // A border press resizes, even inside the title bar, and consumes the whole gesture.
+        for (const QPoint &point : {QPoint(2, 100), QPoint(2, 20)}) {
+            QVERIFY(f.mouse(QEvent::MouseButtonPress, point, Qt::LeftButton));
+            QVERIFY(f.accepted);
+            QVERIFY(f.mouse(QEvent::MouseMove, point + QPoint(30, 0), Qt::NoButton));
+            QVERIFY(f.mouse(QEvent::MouseButtonRelease, point + QPoint(30, 0), Qt::LeftButton));
+        }
+        QVERIFY(f.delegate->operations.isEmpty()); // Cursor updates pause while resizing.
+
+        // The resize border is 8 pixels wide on every side of the 300x200 window.
+        for (const QPoint &point : {QPoint(7, 100), QPoint(292, 100), QPoint(150, 192)}) {
+            QVERIFY(f.mouse(QEvent::MouseButtonPress, point, Qt::LeftButton));
+            QVERIFY(f.mouse(QEvent::MouseButtonRelease, point, Qt::LeftButton));
+        }
+        for (const QPoint &point : {QPoint(8, 100), QPoint(291, 100), QPoint(150, 191)}) {
+            QVERIFY(!f.mouse(QEvent::MouseButtonPress, point, Qt::LeftButton));
+            QVERIFY(!f.mouse(QEvent::MouseButtonRelease, point, Qt::LeftButton));
+        }
+#endif
+        QVERIFY(f.context.menus.isEmpty());
+    }
+
+    void fixedSizeDisablesEdgesAndCursor() {
+        Fixture f;
+        f.window.setMinimumSize(QSize(300, 200));
+        f.window.setMaximumSize(QSize(300, 200));
+        f.window.show();
+        QVERIFY(!f.mouse(QEvent::MouseMove, QPoint(2, 2), Qt::NoButton));
+        QVERIFY(!f.mouse(QEvent::MouseMove, QPoint(2, 100), Qt::NoButton));
+        QVERIFY(f.delegate->operations.isEmpty());
+        QVERIFY(!f.mouse(QEvent::MouseButtonPress, QPoint(2, 100), Qt::LeftButton));
+        QVERIFY(!f.mouse(QEvent::MouseButtonRelease, QPoint(2, 100), Qt::LeftButton));
+        // The title press is a move preparation instead of a resize.
+        QVERIFY(f.mouse(QEvent::MouseButtonPress, QPoint(2, 20), Qt::LeftButton));
+        QVERIFY(f.mouse(QEvent::MouseButtonRelease, QPoint(2, 100), Qt::LeftButton));
+        QVERIFY(f.delegate->operations.isEmpty());
+    }
 };
 
 int main(int argc, char **argv) {

@@ -31,17 +31,20 @@ endfunction()
 # Expected passes count each test function and data row, plus initTestCase and cleanupTestCase.
 # Functions compiled only on macOS add to the counts below.
 if(APPLE)
+    set(_mac_context_passes 1)
     set(_mac_widget_agent_passes 4)
     set(_mac_quick_agent_passes 1)
 else()
+    set(_mac_context_passes 0)
     set(_mac_widget_agent_passes 0)
     set(_mac_quick_agent_passes 0)
 endif()
 
 qwk_add_unit_test(tst_eventdispatch core.eventdispatch.unit 26)
 qwk_add_unit_test(tst_objecteventfilters core.objecteventfilters.unit 7)
-qwk_add_unit_test(tst_windowcontext core.windowcontext.unit 28)
-qwk_add_unit_test(tst_qtwindowcontext core.qtwindowcontext.unit 24)
+math(EXPR _context_passes "31 + ${_mac_context_passes}")
+qwk_add_unit_test(tst_windowcontext core.windowcontext.unit ${_context_passes})
+qwk_add_unit_test(tst_qtwindowcontext core.qtwindowcontext.unit 30)
 if(NOT QWINDOWKIT_BUILD_STATIC)
     # The fallback class is private and not exported by shared QWKCore. Compile its
     # unchanged implementation here, using the exported production base/delegate.

@@ -26,6 +26,11 @@ namespace {
         QStringList rejectedKeys;
         QList<QPair<WId, WId>> handles;
         QStringList sequence;
+        QList<int> hooks;
+        void virtual_hook(int id, void *data) override {
+            hooks.append(id);
+            AbstractWindowContext::virtual_hook(id, data);
+        }
         QStringList keys() const {
             QStringList result;
             for (const auto &call : calls)
@@ -409,6 +414,59 @@ private Q_SLOTS:
         QVERIFY(!f.context.setSystemButton(Button::Close, nullptr));
         QVERIFY(f.context.isInTitleBarDraggableArea(QPoint(10, 10)));
     }
+
+    void titleBarPartlyOutsideWindow() {
+        Fixture f;
+        Item title;
+        title.rect = QRect(-50, -10, 200, 40);
+        QVERIFY(f.context.setTitleBar(&title));
+        QVERIFY(f.context.isInTitleBarDraggableArea(QPoint(10, 10)));
+        QVERIFY(!f.context.isInTitleBarDraggableArea(QPoint(160, 10)));
+        title.rect = QRect(-250, 0, 200, 40); // Entirely left of the window.
+        QVERIFY(!f.context.isInTitleBarDraggableArea(QPoint(-100, 10)));
+    }
+
+    void hitTestVisibleRegistration() {
+        Fixture f;
+        Item first, second;
+        QVERIFY(f.context.setHitTestVisible(&first, false)); // Removing an absent item is valid.
+        QVERIFY(!f.context.isHitTestVisible(&first));
+        QVERIFY(f.context.setHitTestVisible(&first, true));
+        QVERIFY(f.context.setHitTestVisible(&second, true));
+        QVERIFY(f.context.setHitTestVisible(&first, false));
+        QVERIFY(!f.context.isHitTestVisible(&first));
+        QVERIFY(f.context.isHitTestVisible(&second));
+        QVERIFY(f.context.setHitTestVisible(&first, true));
+        QVERIFY(f.context.isHitTestVisible(&first));
+        auto destroyed = std::make_unique<Item>();
+        QVERIFY(f.context.setHitTestVisible(destroyed.get(), true));
+        destroyed.reset();
+        QVERIFY(f.context.isHitTestVisible(&second));
+        QVERIFY(f.context.isHitTestVisible(&first));
+    }
+
+    void systemMenuUsesPlatformHook() {
+        Fixture f;
+        f.context.showSystemMenu(QPoint(3, 4));
+        QCOMPARE(f.context.hooks, QList<int>({Context::ShowSystemMenuHook}));
+        QVERIFY(f.delegate->operations.isEmpty()); // The base context has no system menu.
+        QCOMPARE(f.context.key(), QString());
+    }
+
+#ifdef Q_OS_MACOS
+    void systemButtonAreaCallbackNotifiesPlatform() {
+        Fixture f;
+        QVERIFY(!f.context.systemButtonAreaCallback());
+        f.context.setSystemButtonAreaCallback([](const QSize &size) {
+            return QRect(QPoint(5, 6), size);
+        });
+        QCOMPARE(f.context.hooks, QList<int>({Context::SystemButtonAreaChangedHook}));
+        QCOMPARE(f.context.systemButtonAreaCallback()(QSize(7, 8)), QRect(5, 6, 7, 8));
+        f.context.setSystemButtonAreaCallback({});
+        QCOMPARE(f.context.hooks.size(), 2);
+        QVERIFY(!f.context.systemButtonAreaCallback());
+    }
+#endif
 
     void fixedSizeConstraints_data() {
         QTest::addColumn<QString>("mode");

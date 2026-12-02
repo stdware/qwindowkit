@@ -48,8 +48,12 @@ namespace QwkTest {
             state = value;
             operations.append("state");
         }
-        void setCursorShape(QObject *, Qt::CursorShape) const override {}
-        void restoreCursorShape(QObject *) const override {}
+        void setCursorShape(QObject *, Qt::CursorShape shape) const override {
+            operations.append(QStringLiteral("cursor:%1").arg(int(shape)));
+        }
+        void restoreCursorShape(QObject *) const override {
+            operations.append("restore-cursor");
+        }
         void setWindowFlags(QObject *, Qt::WindowFlags value) const override {
             flags = value;
             operations.append("flags");
