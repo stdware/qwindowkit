@@ -258,7 +258,7 @@ Key points:
 - Call `setup(this)` as early as possible, especially before applying size constraints.
 - `setTitleBar()` marks the draggable title bar area.
 - Controls inside the title bar that need mouse input must be registered with `setHitTestVisible(widget, true)`.
-- Hit tests ignore hidden and disabled controls, and widgets with `Qt::WA_TransparentForMouseEvents`, including through an ancestor. The area of such a control is draggable, and such a system button is not recognized.
+- Hit tests ignore some controls, for example hidden or disabled controls and the parts of controls outside the title bar. The complete rules are listed in [Hit-Test Rules](#hit-test-rules).
 - System button hints do not connect click behavior. You still connect the buttons yourself.
 
 ## Widgets: Interactive Title Bar Controls
@@ -448,6 +448,26 @@ Component.onCompleted: {
     windowAgent.setHitTestVisible(menuButton, true)
 }
 ```
+
+## Hit-Test Rules
+
+The window agent classifies every mouse position in the window as a system button, as the draggable title bar, or as client area. The title bar, the system buttons and the hit-test visible controls take part in this classification. The rules apply to Qt Widgets and Qt Quick alike unless a rule names one module.
+
+### Ignored Controls
+
+Hit tests ignore a control in the following cases:
+
+- The control or one of its ancestors is hidden.
+- The control or one of its ancestors is disabled.
+- Qt Widgets only: the control or one of its ancestors has `Qt::WA_TransparentForMouseEvents` set. Qt Quick has no corresponding item attribute.
+- The position is outside the area in which Qt delivers mouse input to the control. In Qt Widgets, the area is the intersection of the rectangles and masks of the widget and all its ancestors. In Qt Quick, the area is the item after its full transform, including `scale`, `rotation`, the `transform` list and the transforms of all ancestors, limited by `containmentMask` if set.
+- The position is outside the title bar. Only the part of a system button or of a hit-test visible control inside the title bar takes part in hit tests, and a control completely outside the title bar is ignored.
+
+If the title bar is not set or is ignored itself, the window has no draggable area and no system buttons. The area of an ignored hit-test visible control is draggable. The area of an ignored system button is draggable inside the title bar and client area outside it.
+
+### Fully Transparent Controls
+
+A fully transparent control is **not** ignored. Opacity 0 in Qt Quick, a `QGraphicsOpacityEffect` with opacity 0 in Qt Widgets, and a transparent background leave hit tests unchanged, because Qt delivers mouse input to such controls as well. A fully transparent hit-test visible control therefore still prevents dragging in its area, and a fully transparent system button still acts as a system button. Hiding or disabling the control removes it from hit tests.
 
 ## Windows Platform Effects
 

@@ -37,6 +37,32 @@ namespace QWK {
 
         It processes some system events to remove the window's default title bar, and provides some
         shared methods for derived classes to call.
+
+        \section1 Hit tests
+
+        Hit tests classify a mouse position as a system button, as the draggable title bar, or
+        as client area. The title bar, the system buttons and the hit-test visible items take
+        part. Hit tests ignore an item in the following cases:
+
+        \list
+            \li The item or one of its ancestors is hidden.
+            \li The item or one of its ancestors is disabled.
+            \li For widgets, the widget or one of its ancestors has
+                Qt::WA_TransparentForMouseEvents set. Qt Quick has no corresponding attribute.
+            \li The position is outside the area in which Qt delivers mouse input to the item:
+                outside the rectangles and masks of a widget and its ancestors, or outside a Qt
+                Quick item after its full transform and its containment mask.
+            \li The position is outside the title bar. Only the part of a system button or of a
+                hit-test visible item inside the title bar takes part, and an item completely
+                outside the title bar is ignored.
+        \endlist
+
+        Without a title bar, or with an ignored title bar, the window has no draggable area and
+        no system buttons.
+
+        A fully transparent item is not ignored. Opacity 0, a QGraphicsOpacityEffect with
+        opacity 0, and a transparent background leave hit tests unchanged, because Qt delivers
+        mouse input to such items as well.
     */
 
     WindowAgentBasePrivate::WindowContextFactoryMethod

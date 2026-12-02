@@ -264,7 +264,7 @@ void MainWindow::setupWindowAgent()
 - `setup(this)` 越早调用越好，尤其是窗口有最小/最大尺寸约束时。
 - `setTitleBar()` 指定可拖拽标题栏区域。
 - 标题栏内需要接收鼠标事件的控件必须调用 `setHitTestVisible(widget, true)`。
-- 命中测试会忽略隐藏或禁用的控件，以及设置了 `Qt::WA_TransparentForMouseEvents` 的控件，祖先控件处于这些状态时同样如此。这类控件所在的区域可以拖拽窗口，这类系统按钮也不会被识别。
+- 命中测试会忽略部分控件，例如隐藏或禁用的控件，以及控件位于标题栏之外的部分。完整规则见[命中测试规则](#命中测试规则)。
 - 系统按钮提示只告诉 QWindowKit 这些控件的角色；按钮点击行为仍需要自己连接。
 
 ## Widgets：常见标题栏控件
@@ -454,6 +454,26 @@ Component.onCompleted: {
     windowAgent.setHitTestVisible(menuButton, true)
 }
 ```
+
+## 命中测试规则
+
+窗口代理把窗口中的每个鼠标位置归为三类之一：系统按钮、可拖拽的标题栏、客户区。参与归类的是标题栏、系统按钮和 hit-test visible 控件。除非某条规则注明只适用于其中一个模块，以下规则对 Qt Widgets 和 Qt Quick 都适用。
+
+### 被忽略的控件
+
+以下情况下，命中测试会忽略控件：
+
+- 控件本身或任一祖先被隐藏。
+- 控件本身或任一祖先被禁用。
+- 仅 Qt Widgets：控件本身或任一祖先设置了 `Qt::WA_TransparentForMouseEvents`。Qt Quick 没有与之对应的元素属性。
+- 鼠标位置不在 Qt 向该控件投递鼠标输入的区域内。在 Qt Widgets 中，该区域是控件及其所有祖先的矩形与遮罩的交集。在 Qt Quick 中，该区域是元素经过完整变换后的范围，变换包括 `scale`、`rotation`、`transform` 列表以及所有祖先的变换；设置了 `containmentMask` 时，还以遮罩为限。
+- 鼠标位置不在标题栏内。系统按钮和 hit-test visible 控件只有位于标题栏内的部分参与命中测试，完全不在标题栏内的控件被忽略。
+
+未设置标题栏或标题栏本身被忽略时，窗口没有可拖拽区域，也没有系统按钮。被忽略的 hit-test visible 控件所在的区域可以拖拽窗口。被忽略的系统按钮所在的区域，在标题栏内属于可拖拽区域，在标题栏外属于客户区。
+
+### 全透明控件
+
+全透明的控件**不会**被忽略。Qt Quick 中不透明度为 0、Qt Widgets 中不透明度为 0 的 `QGraphicsOpacityEffect`、透明背景，都不改变命中测试结果，因为 Qt 同样会向这类控件投递鼠标输入。因此，全透明的 hit-test visible 控件仍然阻止其所在区域拖拽窗口，全透明的系统按钮仍然作为系统按钮。要让控件不参与命中测试，需要隐藏或禁用该控件。
 
 ## Windows 平台效果
 

@@ -90,10 +90,8 @@ namespace QWK {
         Sets the title bar widget, all system button and hit-test visible widget references that
         have been set will be removed.
 
-        Hit tests ignore a title bar, a system button or a hit-test visible widget that is
-        hidden, disabled or has Qt::WA_TransparentForMouseEvents set, also if the state or the
-        attribute belongs to an ancestor. A hidden, disabled or transparent title bar disables
-        dragging.
+        Hit tests ignore the title bar in the cases listed in the hit-test rules of
+        WindowAgentBase. An ignored title bar disables dragging and all system buttons.
     */
     void WidgetWindowAgent::setTitleBar(QWidget *w) {
         Q_D(WidgetWindowAgent);
@@ -119,7 +117,8 @@ namespace QWK {
         Sets the system button of the given type, the system buttons always receive mouse events so
         you don't need to call \c setHitTestVisible for them.
 
-        A hidden, disabled or mouse-transparent button is not a system button for hit tests.
+        Only the part of the button inside the title bar acts as a system button. The other
+        hit-test rules are listed in WindowAgentBase.
     */
     void WidgetWindowAgent::setSystemButton(SystemButton button, QWidget *w) {
         Q_D(WidgetWindowAgent);
@@ -142,8 +141,10 @@ namespace QWK {
         You're supposed to make sure that the specified widget \a w is a child or descendant
         of the title bar widget.
 
-        A hidden, disabled or mouse-transparent widget remains registered, but its area is part
-        of the draggable title bar until the widget can receive mouse events again.
+        A widget ignored by the hit-test rules of WindowAgentBase, for example a hidden or
+        disabled widget, remains registered, but its area is part of the draggable title bar
+        until the widget can receive mouse events again. A fully transparent widget is not
+        ignored.
     */
     void WidgetWindowAgent::setHitTestVisible(QWidget *w, bool visible) {
         Q_D(WidgetWindowAgent);

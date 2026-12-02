@@ -231,7 +231,7 @@ agent->setHitTestVisible(menuBar, true);
 agent->setHitTestVisible(searchBox, true);
 ```
 
-标题栏中未标记为 hit-test visible 的区域会被视为窗口拖拽区域。命中测试会忽略隐藏或禁用的控件，以及设置了 `Qt::WA_TransparentForMouseEvents` 的控件，祖先控件处于这些状态时同样如此。这类控件所在的区域可以拖拽窗口。
+标题栏中未标记为 hit-test visible 的区域会被视为窗口拖拽区域。命中测试会忽略隐藏、禁用、鼠标透传的控件，以及控件位于标题栏之外的部分。全透明的控件不会被忽略，仍然参与命中测试。完整规则见[命中测试规则](Tutorial.zh-CN.md#命中测试规则)。
 
 ## 快速开始：Qt Quick
 

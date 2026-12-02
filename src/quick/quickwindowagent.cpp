@@ -19,8 +19,9 @@ namespace QWK {
         It provides interfaces for QtQuick and processes some Qt events related to the QQuickItem
         instance. The usage of all APIs is consistent with the \a Widgets module.
 
-        Hit tests ignore a hidden or disabled item, also if the state belongs to an ancestor.
-        Qt Quick has no item attribute that corresponds to Qt::WA_TransparentForMouseEvents.
+        Hit tests follow the rules listed in WindowAgentBase. A hidden or disabled item is
+        ignored, also if the state belongs to an ancestor, and an item with opacity 0 is not
+        ignored.
     */
 
     QuickWindowAgentPrivate::QuickWindowAgentPrivate() = default;
