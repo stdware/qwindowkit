@@ -232,7 +232,7 @@ agent->setHitTestVisible(menuBar, true);
 agent->setHitTestVisible(searchBox, true);
 ```
 
-Areas inside the title bar that are not hit-test visible are treated as draggable window space. Hit tests ignore hidden and disabled controls, including through an ancestor. The area of such a control is draggable.
+Areas inside the title bar that are not hit-test visible are treated as draggable window space. Hit tests ignore hidden and disabled controls, and widgets with `Qt::WA_TransparentForMouseEvents`, including through an ancestor. The area of such a control is draggable.
 
 ## Quick Start: Qt Quick
 

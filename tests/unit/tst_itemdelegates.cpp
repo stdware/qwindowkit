@@ -429,6 +429,77 @@ private Q_SLOTS:
         QCOMPARE(delegate.mapGeometryToScene(clipped), QRect(80, 0, 60, 30));
     }
 
+    // Hidden, disabled and mouse-transparent widgets receive no mouse input, including through
+    // an ancestor, and hit tests ignore them.
+    void widgetIneligibleItemsAreIgnored() {
+        constexpr auto transparent = Qt::WA_TransparentForMouseEvents;
+        QWidget window;
+        window.resize(400, 300);
+        auto title = new QWidget(&window);
+        title->setGeometry(0, 0, 400, 40);
+        auto excluded = new QWidget(title);
+        excluded->setGeometry(10, 0, 50, 40);
+        auto container = new QWidget(title);
+        container->setGeometry(100, 0, 100, 40);
+        auto nested = new QWidget(container);
+        nested->setGeometry(10, 0, 40, 40);
+        auto button = new QWidget(title);
+        button->setGeometry(300, 0, 50, 40);
+        window.show();
+
+        Context context;
+        context.setup(&window, new QWK::WidgetItemDelegate());
+        QVERIFY(context.setTitleBar(title));
+        QVERIFY(context.setHitTestVisible(excluded, true));
+        QVERIFY(context.setHitTestVisible(nested, true));
+        QVERIFY(context.setSystemButton(QWK::WindowAgentBase::Close, button));
+        const QPoint excludedPoint(20, 10), nestedPoint(120, 10), buttonPoint(320, 10);
+        QWK::WindowAgentBase::SystemButton role = QWK::WindowAgentBase::Unknown;
+        QVERIFY(!context.isInTitleBarDraggableArea(excludedPoint));
+        QVERIFY(!context.isInTitleBarDraggableArea(nestedPoint));
+        QVERIFY(context.isInSystemButtons(buttonPoint, &role));
+
+        excluded->setEnabled(false);
+        QVERIFY(context.isInTitleBarDraggableArea(excludedPoint));
+        excluded->setEnabled(true);
+        excluded->setAttribute(transparent);
+        QCOMPARE(window.childAt(excludedPoint), title); // Qt input delivery as reference.
+        QVERIFY(context.isInTitleBarDraggableArea(excludedPoint));
+        excluded->setAttribute(transparent, false);
+        excluded->hide();
+        QVERIFY(context.isInTitleBarDraggableArea(excludedPoint));
+        excluded->show();
+        QVERIFY(!context.isInTitleBarDraggableArea(excludedPoint));
+
+        // The attribute and the states of an ancestor apply to its descendants.
+        container->setAttribute(transparent);
+        QCOMPARE(window.childAt(nestedPoint), title);
+        QVERIFY(context.isInTitleBarDraggableArea(nestedPoint));
+        container->setAttribute(transparent, false);
+        QCOMPARE(window.childAt(nestedPoint), nested);
+        container->setEnabled(false);
+        QVERIFY(context.isInTitleBarDraggableArea(nestedPoint));
+        container->setEnabled(true);
+        container->hide();
+        QVERIFY(context.isInTitleBarDraggableArea(nestedPoint));
+        container->show();
+        QVERIFY(!context.isInTitleBarDraggableArea(nestedPoint));
+
+        button->setAttribute(transparent);
+        QVERIFY(!context.isInSystemButtons(buttonPoint, &role));
+        QVERIFY(context.isInTitleBarDraggableArea(buttonPoint));
+        button->setAttribute(transparent, false);
+        button->setEnabled(false);
+        QVERIFY(!context.isInSystemButtons(buttonPoint, &role));
+        button->setEnabled(true);
+        QVERIFY(context.isInSystemButtons(buttonPoint, &role));
+
+        // A transparent title bar passes the whole title bar area through, buttons included.
+        title->setAttribute(transparent);
+        QCOMPARE(window.childAt(QPoint(250, 10)), nullptr);
+        QVERIFY(!context.isInTitleBarDraggableArea(QPoint(250, 10)));
+        QVERIFY(!context.isInSystemButtons(buttonPoint, &role));
+    }
 #endif
 };
 

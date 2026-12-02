@@ -264,7 +264,7 @@ void MainWindow::setupWindowAgent()
 - `setup(this)` 越早调用越好，尤其是窗口有最小/最大尺寸约束时。
 - `setTitleBar()` 指定可拖拽标题栏区域。
 - 标题栏内需要接收鼠标事件的控件必须调用 `setHitTestVisible(widget, true)`。
-- 命中测试会忽略隐藏或禁用的控件，祖先控件处于这些状态时同样如此。这类控件所在的区域可以拖拽窗口，这类系统按钮也不会被识别。
+- 命中测试会忽略隐藏或禁用的控件，以及设置了 `Qt::WA_TransparentForMouseEvents` 的控件，祖先控件处于这些状态时同样如此。这类控件所在的区域可以拖拽窗口，这类系统按钮也不会被识别。
 - 系统按钮提示只告诉 QWindowKit 这些控件的角色；按钮点击行为仍需要自己连接。
 
 ## Widgets：常见标题栏控件

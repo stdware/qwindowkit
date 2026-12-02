@@ -58,10 +58,14 @@ namespace QWK {
 
     bool WidgetItemDelegate::containsScenePoint(const QObject *obj, const QPoint &pos) const {
         // Qt clips a widget to its ancestors and to the masks of all of them, and delivers a
-        // point to a widget only inside this area. The same rule applies to hit tests.
+        // point to a widget only inside this area. Qt::WA_TransparentForMouseEvents disables
+        // the delivery of mouse events to a widget and its descendants. The same rules apply
+        // to hit tests.
         auto widget = static_cast<const QWidget *>(obj);
         const QWidget *window = widget->window();
         for (auto w = widget;; w = w->parentWidget()) {
+            if (w->testAttribute(Qt::WA_TransparentForMouseEvents))
+                return false;
             const QPoint local = w->mapFrom(window, pos);
             if (!w->rect().contains(local))
                 return false;
