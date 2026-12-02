@@ -256,7 +256,7 @@ Key points:
 
 - Each top-level window needs its own `WidgetWindowAgent`.
 - Call `setup(this)` as early as possible, especially before applying size constraints.
-- `setTitleBar()` marks the draggable title bar area.
+- `setTitleBar()` marks the draggable title bar area. Every change of the title bar, including the first assignment and the destruction of the title bar, unsets the system buttons and the hit-test visible controls, therefore they are registered after `setTitleBar()`.
 - Controls inside the title bar that need mouse input must be registered with `setHitTestVisible(widget, true)`.
 - Hit tests ignore some controls, for example hidden or disabled controls and the parts of controls outside the title bar. The complete rules are listed in [Hit-Test Rules](#hit-test-rules).
 - System button hints do not connect click behavior. You still connect the buttons yourself.

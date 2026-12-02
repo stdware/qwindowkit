@@ -262,7 +262,7 @@ void MainWindow::setupWindowAgent()
 
 - 每个顶层窗口都需要自己的 `WidgetWindowAgent`。
 - `setup(this)` 越早调用越好，尤其是窗口有最小/最大尺寸约束时。
-- `setTitleBar()` 指定可拖拽标题栏区域。
+- `setTitleBar()` 指定可拖拽标题栏区域。标题栏的每次变化（包括首次设置和标题栏被销毁）都会清除系统按钮和 hit-test visible 控件的注册，因此这些控件需在 `setTitleBar()` 之后注册。
 - 标题栏内需要接收鼠标事件的控件必须调用 `setHitTestVisible(widget, true)`。
 - 命中测试会忽略部分控件，例如隐藏或禁用的控件，以及控件位于标题栏之外的部分。完整规则见[命中测试规则](#命中测试规则)。
 - 系统按钮提示只告诉 QWindowKit 这些控件的角色；按钮点击行为仍需要自己连接。

@@ -25,7 +25,7 @@
 - Qt 6.3 及更高版本：生成并安装供 Qt Creator 和 `qmllint` 使用的 QML 模块元数据 `qmldir` 与 `QWKQuick.qmltypes`。CMake 包设置 `QWindowKit_QML_IMPORT_PATH`，qmake 的 `.pri` 将安装目录加入 `QML_IMPORT_PATH`。
 - CMake 包在查找 Qt 之前报告请求了但未构建的组件，将缺失的可选组件视为未找到，并使用构建时的 Qt 主版本，该版本记录在 `QWindowKit_QT_VERSION_MAJOR` 中。
 - macOS：与 Qt 兜底上下文一致，只有设置了 `Qt::WindowMaximizeButtonHint` 时，双击自定义标题栏才会最大化或还原窗口。
-- 设置未知或越界的系统按钮角色时忽略该调用；替换标题栏时，即使原标题栏已被销毁，也会清除已注册的系统按钮和 hit-test visible 控件。
+- 设置未知或越界的系统按钮角色时忽略该调用。`setTitleBar(nullptr)` 移除标题栏。标题栏的每次变化（包括首次设置）都会清除系统按钮和 hit-test visible 控件的注册，并为每个被清除的系统按钮发出 `systemButtonChanged(role, nullptr)`。销毁当前标题栏与移除标题栏效果相同，并以 `nullptr` 发出标题栏变化信号。(#270)
 - 嵌套调用中对同一窗口属性的成功写入优先于外层调用，外层调用返回 false；重建窗口时每个缓存的属性最多回放一次。Windows 特效属性在必需的平台调用失败时返回 false。
 
 ### 兼容性
@@ -33,6 +33,8 @@
 - Linux：已安装的头文件 `qwindowkit_linux.h` 由 `qwindowkit_x11.h` 和 `qwindowkit_wayland.h` 取代。Wayland 上下文要求 Qt 6.5 或更高版本，X11 上下文要求 Qt 启用 `xcb` 特性；其他配置使用 Qt 兜底上下文。
 - Windows：`qwindowkit_windows.h` 不再包含 Qt 私有头文件 `qwinregistry_p.h`，也不再提供 `WindowsRegistryKey`。`QWK::Private::readRegistryDword()` 读取 `REG_DWORD` 值，以及不超出 DWORD 范围的 `REG_QWORD` 值。
 - 私有头文件：窗口上下文的钩子 `virtual_hook()` 改为有类型的虚函数，删除 `WindowItemDelegate::window()`，新增 `WindowItemDelegate::containsScenePoint()`，分发器状态移到新安装的私有头文件 `eventdispatch_p.h`。`AbstractWindowContext::windowAttributeChanged()` 不再接收旧值，删除 Windows 10 边框的模拟绘制，`WidgetItemDelegate` 和 `QuickItemDelegate` 会保存被替换的光标。新增私有头文件 `screenrectcallback_p.h`、`styleagentregistry_p.h`、`quicksystembuttonarea_p.h` 和 `qmltypes_p.h`。继承私有类的代码需要相应调整。
+- 首次调用 `setTitleBar()` 会清除在此之前的注册，而 1.5.0 会保留这些注册。应用需在设置标题栏之后注册系统按钮和 hit-test visible 控件。(#270)
+- 私有头文件：`WindowAgentBasePrivate` 声明了纯虚函数 `notifyTitleBarReplaced()` 和 `notifyTitleBarDestroyed()`，因此成为抽象类；新增 `AbstractWindowContext::removeTitleBar()`。(#270)
 - CMake：`find_package(QWindowKit)` 不再在使用方的作用域中设置 `QT_VERSION_MAJOR`，使用方改为读取 `QWindowKit_QT_VERSION_MAJOR`。
 - Qt Quick：在 Qt 6.3 及更高版本中，生成的注册代码在加载库时注册 `QWindowKit` QML 模块。静态构建仍需调用 `QWK::registerTypes()`，该函数引用生成的注册代码。
 - `WindowAgentBase::SystemButton` 的底层类型固定为 `int`，源码兼容。
