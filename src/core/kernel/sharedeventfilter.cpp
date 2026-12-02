@@ -4,6 +4,10 @@
 
 #include "sharedeventfilter_p.h"
 
+#include <algorithm>
+
+#include <QtCore/QVarLengthArray>
+
 namespace QWK {
 
     SharedEventFilter::SharedEventFilter() = default;
@@ -29,12 +33,19 @@ namespace QWK {
         // index and re-read the size on every step, and rely on removals leaving a null
         // tombstone behind so that the indexes of the outer dispatches stay valid. This mirrors
         // how QObject's event filter list is walked.
+        //
+        // A filter that is removed and installed again during a dispatch is appended behind the
+        // current index. Each dispatch invokes a filter at most once, because a filter that
+        // installs itself again on every invocation otherwise prevents the dispatch from
+        // terminating.
         ++m_sharedDispatchDepth;
         bool filtered = false;
+        QVarLengthArray<SharedEventFilter *, 8> invoked;
         for (qsizetype i = 0; i < m_sharedEventFilters.size(); ++i) {
             SharedEventFilter *ef = m_sharedEventFilters.at(i);
-            if (!ef)
+            if (!ef || std::find(invoked.cbegin(), invoked.cend(), ef) != invoked.cend())
                 continue;
+            invoked.append(ef);
             if (ef->sharedEventFilter(obj, event)) {
                 filtered = true;
                 break;

@@ -4,8 +4,11 @@
 
 #include "nativeeventfilter_p.h"
 
+#include <algorithm>
+
 #include <QtCore/QAbstractNativeEventFilter>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QVarLengthArray>
 
 namespace QWK {
 
@@ -33,12 +36,19 @@ namespace QWK {
         // Iterate by index and re-read the size on every step, and rely on removals leaving a
         // null tombstone behind so that the indexes of the outer dispatches stay valid. This
         // mirrors how QObject's event filter list is walked.
+        //
+        // A filter that is removed and installed again during a dispatch is appended behind the
+        // current index. Each dispatch invokes a filter at most once, because a filter that
+        // installs itself again on every invocation otherwise prevents the dispatch from
+        // terminating.
         ++m_nativeDispatchDepth;
         bool filtered = false;
+        QVarLengthArray<NativeEventFilter *, 8> invoked;
         for (qsizetype i = 0; i < m_nativeEventFilters.size(); ++i) {
             NativeEventFilter *ef = m_nativeEventFilters.at(i);
-            if (!ef)
+            if (!ef || std::find(invoked.cbegin(), invoked.cend(), ef) != invoked.cend())
                 continue;
+            invoked.append(ef);
             if (ef->nativeEventFilter(eventType, message, result)) {
                 filtered = true;
                 break;

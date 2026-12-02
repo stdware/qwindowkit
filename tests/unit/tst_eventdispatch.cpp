@@ -238,6 +238,33 @@ private Q_SLOTS:
         QCOMPARE(calls, QStringLiteral("ABC"));
     }
 
+    void reinstallDuringDispatch_data() { dispatcherRows(); }
+    void reinstallDuringDispatch() {
+        QFETCH(bool, native);
+        Dispatcher dispatcher(native);
+        Filter a, b;
+        QString calls;
+        int reinstalls = 0;
+        // The bound keeps a defective dispatcher from looping until the process deadline.
+        a.callback = [&] {
+            calls += 'A';
+            if (reinstalls++ < 8) {
+                dispatcher.remove(&a);
+                dispatcher.install(&a);
+            }
+            return false;
+        };
+        b.callback = [&] { calls += 'B'; return false; };
+        dispatcher.install(&a);
+        dispatcher.install(&b);
+        QVERIFY(!dispatcher.dispatch());
+        QCOMPARE(calls, QStringLiteral("AB"));
+        QVERIFY(!a.detached());
+        calls.clear();
+        QVERIFY(!dispatcher.dispatch());
+        QCOMPARE(calls, QStringLiteral("BA"));
+    }
+
     void nestedRemoval_data() { dispatcherRows(); }
     void nestedRemoval() {
         QFETCH(bool, native);
