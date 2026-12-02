@@ -44,6 +44,22 @@ endif()
 qwk_add_unit_test(tst_systemwindow core.systemwindow.unit 14)
 qwk_add_unit_test(tst_winidfilter core.winidfilter.unit 6)
 
+if(QWINDOWKIT_ENABLE_STYLE_AGENT)
+    # StyleAgentPrivate is not exported. The test compiles styleagent.cpp and substitutes the
+    # platform hooks, therefore it does not link QWKCore.
+    add_executable(tst_styleagent tst_styleagent.cpp
+        ../../src/core/style/styleagent.cpp ../../src/core/style/styleagent.h)
+    set_target_properties(tst_styleagent PROPERTIES AUTOMOC ON)
+    target_compile_features(tst_styleagent PRIVATE cxx_std_17)
+    target_compile_definitions(tst_styleagent PRIVATE QWK_CORE_STATIC)
+    target_include_directories(tst_styleagent PRIVATE
+        "$<TARGET_PROPERTY:QWKCore,INTERFACE_INCLUDE_DIRECTORIES>")
+    target_link_libraries(tst_styleagent PRIVATE
+        Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Test)
+    add_dependencies(tst_styleagent QWKCore)
+    qwk_register_fast_test(tst_styleagent core.styleagent.unit 8)
+endif()
+
 if(QWINDOWKIT_BUILD_WIDGETS OR QWINDOWKIT_BUILD_QUICK)
     set(_agent_passes 2) # Qt Test initialization and cleanup.
     if(QWINDOWKIT_BUILD_WIDGETS)
