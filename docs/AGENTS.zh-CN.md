@@ -19,6 +19,7 @@ QWindowKit 以应用自行绘制的标题栏替换系统标题栏，同时保留
 | 计划、交接、调研与临时分析 | `.cache/claude/YYYY-MM-DD-HHMM-<主题>.md` |
 | 待办事项、已知未验证的问题、不测试的内容及其理由 | `docs/TODO.md` |
 | 面向用户的说明 | `README.md`、`docs/README.<lang>.md`、`docs/Tutorial[.<lang>].md` |
+| 版本更新日志 | `CHANGELOG.md`、`docs/CHANGELOG.<lang>.md` |
 | 公开接口的参考文档 | 源文件中的 qdoc 注释，由文档 CI 发布到 <https://stdware.github.io/qwindowkit> |
 
 `<lang>` 为语言标签，例如 `zh-CN`，`[.<lang>]` 表示可省略的后缀。不带语言标签的文档为英文版。

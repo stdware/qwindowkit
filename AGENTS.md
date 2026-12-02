@@ -19,6 +19,7 @@ QWindowKit replaces the system title bar with a title bar drawn by the applicati
 | Plans, handovers, investigations, and temporary analyses | `.cache/claude/YYYY-MM-DD-HHMM-<topic>.md` |
 | To-do items, known unverified issues, untested content and the reasons | `docs/TODO.md` |
 | User documentation | `README.md`, `docs/README.<lang>.md`, `docs/Tutorial[.<lang>].md` |
+| Release notes | `CHANGELOG.md`, `docs/CHANGELOG.<lang>.md` |
 | Reference documentation of the public interface | qdoc comments in the sources, published by the documentation CI to <https://stdware.github.io/qwindowkit> |
 
 `<lang>` is a language tag such as `zh-CN`, and `[.<lang>]` denotes an optional suffix. A document without a language tag is the English version.

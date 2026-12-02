@@ -4,6 +4,8 @@
 
 **教程：** [简体中文教程](./Tutorial.zh-CN.md) | [English tutorial](./Tutorial.md)
 
+**更新日志：** [简体中文](./CHANGELOG.zh-CN.md) | [English](../CHANGELOG.md)
+
 QWindowKit 是一个面向 Qt Widgets 和 Qt Quick 的跨平台窗口定制框架。它可以帮助应用使用自定义标题栏替换系统标题栏，同时尽量保留窗口移动、缩放、系统菜单、Windows Snap Layout 等重要系统行为。
 
 本项目继承了 [wangwenx190 FramelessHelper](https://github.com/wangwenx190/framelesshelper) 的核心思路和部分实现脉络，并在架构和 API 设计上进行了重构。

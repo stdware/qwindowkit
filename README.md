@@ -4,6 +4,8 @@
 
 **Tutorials:** [English tutorial](./docs/Tutorial.md) | [简体中文教程](./docs/Tutorial.zh-CN.md)
 
+**Changelog:** [English](./CHANGELOG.md) | [简体中文](./docs/CHANGELOG.zh-CN.md)
+
 QWindowKit is a cross-platform window customization framework for Qt Widgets and Qt Quick. It helps applications replace the native title bar with a custom title bar while preserving important system behaviors such as window moving, resizing, system menus, and Windows Snap Layout.
 
 The project inherits the core ideas and part of the implementation lineage from [wangwenx190 FramelessHelper](https://github.com/wangwenx190/framelesshelper), with a refactored architecture and a smaller API surface.
