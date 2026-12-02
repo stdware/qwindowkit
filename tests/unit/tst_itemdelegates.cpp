@@ -1,6 +1,7 @@
 // Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
 // SPDX-License-Identifier: Apache-2.0
 
+#include <functional>
 #include <limits>
 #include <memory>
 
@@ -29,6 +30,10 @@ namespace {
     class Context : public QWK::AbstractWindowContext {
     public:
         QList<QPair<WId, WId>> handles;
+        // A later WinIdChange of the same native window then reports a changed handle.
+        void forgetRecordedId() {
+            m_windowId = 0;
+        }
 
     protected:
         void winIdChanged(WId id, WId oldId) override {
@@ -148,6 +153,47 @@ private Q_SLOTS:
                                       {id, 0}
         }));
         QCOMPARE(context.window(), top.windowHandle());
+    }
+
+    // Qt continues the delivery to the receiver unless the filter consumes the event, therefore
+    // the filter consumes it if a callback deleted the receiver.
+    void widgetReceiverDeletedDuringWinIdChange() {
+        class Observer : public QWK::SharedEventFilter {
+        public:
+            std::function<void()> action;
+            int notifications = 0;
+
+        protected:
+            bool sharedEventFilter(QObject *, QEvent *event) override {
+                if (event->type() == QEvent::WinIdChange) {
+                    ++notifications;
+                    action();
+                }
+                return false;
+            }
+        };
+
+        auto widget = std::make_unique<QWidget>();
+        Context context;
+        context.setup(widget.get(), new QWK::WidgetItemDelegate());
+        QVERIFY(widget->winId() != 0);
+        Observer observer;
+        observer.action = [&] {
+            if (widget)
+                delete widget.release();
+        };
+        context.installSharedEventFilter(&observer);
+        // Deleting a QWidget from inside QWidget::create() is unsupported, therefore the event
+        // is sent explicitly.
+        context.forgetRecordedId();
+        QEvent event(QEvent::WinIdChange);
+        QVERIFY(QCoreApplication::sendEvent(widget.get(), &event));
+        QVERIFY(!widget);
+        // The destructor of the widget destroys the native window, which sends a nested
+        // WinIdChange with a null handle.
+        QCOMPARE(observer.notifications, 2);
+        QCOMPARE(context.handles.last().first, WId(0));
+        context.removeSharedEventFilter(&observer);
     }
 
     void widgetGrabbedControlRelease() {

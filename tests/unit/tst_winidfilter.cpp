@@ -1,7 +1,12 @@
 // Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
 // SPDX-License-Identifier: Apache-2.0
 
+#include <functional>
+#include <memory>
+
+#include <QtCore/QPointer>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QPlatformSurfaceEvent>
 #include <QtTest/QTest>
 #include "windowcontextfixture.h"
 
@@ -27,6 +32,24 @@ namespace {
         void winIdChanged(WId id, WId oldId) override {
             handles.append(qMakePair(id, oldId));
             handleAttached.append(m_windowHandle && m_windowHandle->handle());
+        }
+    };
+
+    // Runs an action for each WinIdChange that the context dispatches to shared filters.
+    class Observer : public QWK::SharedEventFilter {
+    public:
+        std::function<void()> action;
+        int notifications = 0;
+
+    protected:
+        bool sharedEventFilter(QObject *, QEvent *event) override {
+            if (event->type() == QEvent::WinIdChange) {
+                ++notifications;
+                const auto callback = action;
+                if (callback)
+                    callback();
+            }
+            return false;
         }
     };
 }
@@ -87,6 +110,71 @@ private Q_SLOTS:
         window.destroy();
         window.create();
         QVERIFY(window.winId() != 0);
+    }
+
+    // Qt continues the delivery to the receiver unless the filter consumes the event, therefore
+    // the filter consumes it if a callback deleted the receiver.
+    void receiverDeletedDuringSurfaceNotification() {
+        auto window = std::make_unique<QWindow>();
+        Context context;
+        context.setup(window.get(), new Delegate(window.get()));
+        window->create();
+        const WId id = window->winId();
+        Observer observer;
+        observer.action = [&] { window.reset(); };
+        context.installSharedEventFilter(&observer);
+        QPlatformSurfaceEvent event(QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed);
+        QVERIFY(QCoreApplication::sendEvent(window.get(), &event));
+        QVERIFY(!window);
+        QCOMPARE(observer.notifications, 1);
+        QCOMPARE(context.handles.last(), qMakePair(WId(0), id));
+        context.removeSharedEventFilter(&observer);
+    }
+
+    // The filter belongs to the context and is destroyed together with it.
+    void contextDeletedDuringSurfaceNotification() {
+        QWindow window;
+        auto context = std::make_unique<Context>();
+        context->setup(&window, new Delegate(&window));
+        window.create();
+        Observer observer;
+        observer.action = [&] { context.reset(); };
+        context->installSharedEventFilter(&observer);
+        window.destroy();
+        QVERIFY(!context);
+        QCOMPARE(observer.notifications, 1);
+        window.create();
+        QVERIFY(window.winId() != 0);
+    }
+
+    // A nested destruction notification restores the state of the outer notification.
+    void nestedSurfaceNotification() {
+        QWindow window;
+        Context context;
+        context.setup(&window, new Delegate(&window));
+        window.create();
+        Observer observer;
+        QList<WId> ids;
+        observer.action = [&] {
+            ids.append(context.windowId());
+            if (observer.notifications != 1)
+                return;
+            QPlatformSurfaceEvent nested(QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed);
+            QCoreApplication::sendEvent(&window, &nested);
+            // The native window still exists, but the outer notification has not finished.
+            context.notifyWinIdChange();
+            ids.append(context.windowId());
+        };
+        context.installSharedEventFilter(&observer);
+        window.destroy();
+        QCOMPARE(observer.notifications, 1);
+        QCOMPARE(ids, QList<WId>({0, 0}));
+        observer.action = {};
+        window.create();
+        QCOMPARE(observer.notifications, 2);
+        QCOMPARE(context.windowId(), window.winId());
+        QVERIFY(context.windowId() != 0);
+        context.removeSharedEventFilter(&observer);
     }
 
     void defaultDelegateHooks() {
