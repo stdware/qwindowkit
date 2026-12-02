@@ -20,10 +20,40 @@ namespace {
     using Button = QWK::WindowAgentBase;
 
     // Exercise real public agents, delegates and base context state without installing any
-    // native hooks, showing a window, or asking the OS to draw a border.
+    // native hooks or asking the OS to draw a border. Platform operations are recorded.
     class UnitContext : public QWK::AbstractWindowContext {
+    public:
+        static inline UnitContext *last = nullptr;
+        static inline QString nextKey;
+        QList<int> hooks;
+        QList<QPoint> menus;
+        const QString keyValue = nextKey;
+
+        UnitContext() {
+            last = this;
+        }
+        ~UnitContext() override {
+            if (last == this)
+                last = nullptr;
+        }
+        QString key() const override {
+            return keyValue;
+        }
+        void virtual_hook(int id, void *data) override {
+            hooks.append(id);
+            if (id == ShowSystemMenuHook)
+                menus.append(*static_cast<const QPoint *>(data));
+        }
+
     protected:
         void winIdChanged(WId, WId) override {}
+    };
+
+    // A key of "cocoa" enables the macOS-only safe-area handling of the Widgets agent.
+    class ContextKeyGuard {
+    public:
+        explicit ContextKeyGuard(const QString &key) { UnitContext::nextKey = key; }
+        ~ContextKeyGuard() { UnitContext::nextKey.clear(); }
     };
 
     class FactoryGuard {
@@ -100,6 +130,52 @@ private Q_SLOTS:
             QCOMPARE(agent.titleBar(), &title);
             QVERIFY(!window.isVisible());
             QVERIFY(!other.isVisible());
+        });
+    }
+
+    void setupBindsHost_data() { agentRows(); }
+    void setupBindsHost() {
+        QFETCH(bool, quick);
+        withAgent(quick, [](auto &window, auto &agent) {
+            using Window = std::decay_t<decltype(window)>;
+            QVERIFY(agent.setup(&window));
+            auto ctx = UnitContext::last;
+            QVERIFY(ctx);
+            QCOMPARE(ctx->host(), static_cast<QObject *>(&window));
+            QVERIFY(ctx->delegate());
+            if constexpr (std::is_base_of_v<QWindow, Window>) {
+                QCOMPARE(ctx->window(), static_cast<QWindow *>(&window));
+            } else {
+                // A native child must not create native ancestors, which would break the agent.
+                QVERIFY(window.testAttribute(Qt::WA_DontCreateNativeAncestors));
+                QVERIFY(!ctx->window()); // The hidden widget has no window handle yet.
+            }
+        });
+    }
+
+    void publicOperationsReachContext_data() { agentRows(); }
+    void publicOperationsReachContext() {
+        QFETCH(bool, quick);
+        withAgent(quick, [](auto &window, auto &agent) {
+            QVERIFY(agent.setup(&window));
+            auto ctx = UnitContext::last;
+            ctx->hooks.clear();
+
+            QVERIFY(!agent.windowAttribute("alpha").isValid());
+            QVERIFY(agent.setWindowAttribute("alpha", 3));
+            QCOMPARE(agent.windowAttribute("alpha").toInt(), 3);
+            QCOMPARE(ctx->windowAttribute("alpha").toInt(), 3);
+            QVERIFY(agent.setWindowAttribute("alpha", {}));
+            QVERIFY(!ctx->windowAttribute("alpha").isValid());
+
+            agent.centralize();
+            agent.raise();
+            agent.showSystemMenu(QPoint(7, 9));
+            QCOMPARE(ctx->hooks, QList<int>({QWK::AbstractWindowContext::CentralizeHook,
+                                             QWK::AbstractWindowContext::RaiseWindowHook,
+                                             QWK::AbstractWindowContext::ShowSystemMenuHook}));
+            QCOMPARE(ctx->menus, QList<QPoint>({QPoint(7, 9)}));
+            QVERIFY(!window.isVisible());
         });
     }
 
@@ -227,6 +303,183 @@ private Q_SLOTS:
             QVERIFY(!agent.isHitTestVisible(&replacement));
         });
     }
+
+#if defined(Q_OS_MACOS) && defined(TEST_WIDGETS)
+    void widgetSystemButtonArea() {
+        constexpr int changed = QWK::AbstractWindowContext::SystemButtonAreaChangedHook;
+        QWidget window;
+        window.resize(400, 300);
+        QWidget title(&window);
+        title.setGeometry(0, 0, 400, 40);
+        auto area = new QWidget(&title);
+        area->setGeometry(10, 5, 60, 20);
+        // Move and resize events of hidden widgets are deferred until the widget is shown.
+        window.show();
+        QWK::WidgetWindowAgent agent;
+        QVERIFY(agent.setup(&window));
+        auto ctx = UnitContext::last;
+        agent.setTitleBar(&title);
+        ctx->hooks.clear();
+
+        agent.setSystemButtonArea(area);
+        QCOMPARE(agent.systemButtonArea(), area);
+        QVERIFY(!agent.systemButtonAreaCallback()); // Hidden while an area widget is set.
+        QVERIFY(ctx->systemButtonAreaCallback());
+        QCOMPARE(ctx->systemButtonAreaCallback()(QSize()), QRect(10, 5, 60, 20));
+        QCOMPARE(ctx->hooks, QList<int>({changed}));
+
+        agent.setSystemButtonArea(area);
+        QCOMPARE(ctx->hooks.size(), 1);
+        area->move(20, 6);
+        area->resize(70, 22);
+        QCOMPARE(ctx->hooks, QList<int>({changed, changed, changed}));
+        QCOMPARE(ctx->systemButtonAreaCallback()(QSize()), QRect(20, 6, 70, 22));
+
+        delete area;
+        QVERIFY(!agent.systemButtonArea());
+        QVERIFY(!ctx->systemButtonAreaCallback());
+        // The destroyed area still has a registered handler; clearing the area removes it.
+        ctx->hooks.clear();
+        agent.setSystemButtonArea(nullptr);
+        QCOMPARE(ctx->hooks, QList<int>({changed}));
+        agent.setSystemButtonArea(nullptr);
+        QCOMPARE(ctx->hooks.size(), 1);
+
+        auto replacement = new QWidget(&title);
+        agent.setSystemButtonArea(replacement);
+        agent.setSystemButtonAreaCallback([](const QSize &size) {
+            return QRect(QPoint(1, 2), size);
+        });
+        QVERIFY(!agent.systemButtonArea());
+        QVERIFY(agent.systemButtonAreaCallback());
+        QCOMPARE(agent.systemButtonAreaCallback()(QSize(3, 4)), QRect(1, 2, 3, 4));
+        replacement->move(30, 0);
+        QCOMPARE(ctx->systemButtonAreaCallback()(QSize(3, 4)), QRect(1, 2, 3, 4));
+
+        agent.setSystemButtonArea(replacement);
+        QWidget otherTitle(&window);
+        agent.setTitleBar(&otherTitle);
+        QVERIFY(!agent.systemButtonArea());
+        QVERIFY(!ctx->systemButtonAreaCallback());
+    }
+
+    void widgetSafeAreaFollowsTitleBar() {
+        constexpr auto attribute = Qt::WA_ContentsMarginsRespectsSafeArea;
+        ContextKeyGuard key(QStringLiteral("cocoa"));
+        QWidget window;
+        auto container = new QWidget(&window);
+        auto title = new QWidget(container);
+        auto button = new QWidget(title);
+        auto sibling = new QWidget(&window);
+        auto other = new QWidget(&window);
+        for (auto widget : {&window, container, title, button, sibling, other})
+            widget->setAttribute(attribute, true);
+
+        auto agent = std::make_unique<QWK::WidgetWindowAgent>();
+        QVERIFY(agent->setup(&window));
+        QVERIFY(!window.testAttribute(attribute));
+        QVERIFY(sibling->testAttribute(attribute));
+
+        agent->setTitleBar(title);
+        for (auto widget : {container, title, button})
+            QVERIFY(!widget->testAttribute(attribute));
+        QVERIFY(sibling->testAttribute(attribute));
+        QVERIFY(other->testAttribute(attribute));
+
+        // Children added later are handled by a queued update.
+        auto late = new QWidget(title);
+        late->setAttribute(attribute, true);
+        QVERIFY(late->testAttribute(attribute));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        QVERIFY(!late->testAttribute(attribute));
+
+        agent->setTitleBar(other);
+        for (auto widget : {container, title, button, late})
+            QVERIFY(widget->testAttribute(attribute));
+        QVERIFY(!other->testAttribute(attribute));
+
+        agent.reset();
+        QVERIFY(other->testAttribute(attribute));
+    }
+
+    void widgetSafeAreaOptOut_data() {
+        QTest::addColumn<QString>("key");
+        QTest::addColumn<bool>("disabled");
+        QTest::newRow("environment") << QStringLiteral("cocoa") << true;
+        QTest::newRow("non-cocoa-context") << QString() << false;
+    }
+
+    void widgetSafeAreaOptOut() {
+        constexpr auto attribute = Qt::WA_ContentsMarginsRespectsSafeArea;
+        QFETCH(QString, key);
+        QFETCH(bool, disabled);
+        ContextKeyGuard keyGuard(key);
+        if (disabled)
+            qputenv("QWK_DISABLE_SAFE_AREA_WORKAROUND", "1");
+        QWidget window;
+        auto title = new QWidget(&window);
+        window.setAttribute(attribute, true);
+        title->setAttribute(attribute, true);
+        QWK::WidgetWindowAgent agent;
+        QVERIFY(agent.setup(&window));
+        agent.setTitleBar(title);
+        qunsetenv("QWK_DISABLE_SAFE_AREA_WORKAROUND");
+        QVERIFY(window.testAttribute(attribute));
+        QVERIFY(title->testAttribute(attribute));
+    }
+#endif
+
+#if defined(Q_OS_MACOS) && defined(TEST_QUICK)
+    void quickSystemButtonArea() {
+        constexpr int changed = QWK::AbstractWindowContext::SystemButtonAreaChangedHook;
+        QQuickWindow window;
+        QQuickItem title(window.contentItem());
+        title.setSize(QSizeF(400, 40));
+        auto area = new QQuickItem(&title);
+        area->setPosition(QPointF(10, 5));
+        area->setSize(QSizeF(60, 20));
+        QWK::QuickWindowAgent agent;
+        QVERIFY(agent.setup(&window));
+        auto ctx = UnitContext::last;
+        agent.setTitleBar(&title);
+        ctx->hooks.clear();
+
+        agent.setSystemButtonArea(area);
+        QCOMPARE(agent.systemButtonArea(), area);
+        QVERIFY(!agent.systemButtonAreaCallback());
+        QCOMPARE(ctx->systemButtonAreaCallback()(QSize()), QRect(10, 5, 60, 20));
+        QCOMPARE(ctx->hooks, QList<int>({changed}));
+
+        area->setX(20);
+        area->setY(6);
+        area->setWidth(70);
+        area->setHeight(22);
+        QCOMPARE(ctx->hooks.size(), 5);
+        title.setX(3); // Parent movement changes the scene rectangle as well.
+        QCOMPARE(ctx->systemButtonAreaCallback()(QSize()), QRect(23, 6, 70, 22));
+
+        delete area;
+        QVERIFY(!agent.systemButtonArea());
+        QVERIFY(!ctx->systemButtonAreaCallback());
+        ctx->hooks.clear();
+        agent.setSystemButtonArea(nullptr);
+        QCOMPARE(ctx->hooks, QList<int>({changed}));
+
+        QQuickItem replacement(&title);
+        agent.setSystemButtonArea(&replacement);
+        agent.setSystemButtonAreaCallback([](const QSize &size) {
+            return QRect(QPoint(1, 2), size);
+        });
+        QVERIFY(!agent.systemButtonArea());
+        QCOMPARE(agent.systemButtonAreaCallback()(QSize(3, 4)), QRect(1, 2, 3, 4));
+
+        agent.setSystemButtonArea(&replacement);
+        QQuickItem otherTitle(window.contentItem());
+        agent.setTitleBar(&otherTitle);
+        QVERIFY(!agent.systemButtonArea());
+        QVERIFY(!ctx->systemButtonAreaCallback());
+    }
+#endif
 };
 
 int main(int argc, char **argv) {
