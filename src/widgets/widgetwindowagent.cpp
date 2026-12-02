@@ -89,6 +89,10 @@ namespace QWK {
     /*!
         Sets the title bar widget, all system button and hit-test visible widget references that
         have been set will be removed.
+
+        Hit tests ignore a title bar, a system button or a hit-test visible widget that is
+        hidden or disabled, also if the state belongs to an ancestor. A hidden or disabled title
+        bar disables dragging.
     */
     void WidgetWindowAgent::setTitleBar(QWidget *w) {
         Q_D(WidgetWindowAgent);
@@ -113,6 +117,8 @@ namespace QWK {
     /*!
         Sets the system button of the given type, the system buttons always receive mouse events so
         you don't need to call \c setHitTestVisible for them.
+
+        A hidden or disabled button is not a system button for hit tests.
     */
     void WidgetWindowAgent::setSystemButton(SystemButton button, QWidget *w) {
         Q_D(WidgetWindowAgent);
@@ -134,6 +140,9 @@ namespace QWK {
         Makes the widget able to receive mouse events on title bar if \a visible is \c true.
         You're supposed to make sure that the specified widget \a w is a child or descendant
         of the title bar widget.
+
+        A hidden or disabled widget remains registered, but its area is part of the draggable
+        title bar until the widget can receive mouse events again.
     */
     void WidgetWindowAgent::setHitTestVisible(QWidget *w, bool visible) {
         Q_D(WidgetWindowAgent);

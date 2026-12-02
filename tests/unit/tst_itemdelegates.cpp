@@ -326,6 +326,67 @@ private Q_SLOTS:
         QCOMPARE(delegate.mapGeometryToScene(item("rotated")), QRect(130, 70, 20, 80));
         QCOMPARE(delegate.mapGeometryToScene(item("nested")), QRect(200, 20, 40, 20));
     }
+
+    // Hidden and disabled items receive no mouse input, including through an ancestor, and
+    // hit tests ignore them.
+    void quickIneligibleItemsAreIgnored() {
+        QQuickWindow window;
+        window.resize(400, 300);
+        QQuickItem title(window.contentItem());
+        title.setSize(QSizeF(400, 40));
+        QQuickItem excluded(&title);
+        excluded.setPosition(QPointF(10, 0));
+        excluded.setSize(QSizeF(50, 40));
+        QQuickItem container(&title);
+        container.setPosition(QPointF(100, 0));
+        container.setSize(QSizeF(100, 40));
+        QQuickItem nested(&container);
+        nested.setPosition(QPointF(10, 0));
+        nested.setSize(QSizeF(40, 40));
+        QQuickItem button(&title);
+        button.setPosition(QPointF(300, 0));
+        button.setSize(QSizeF(50, 40));
+
+        Context context;
+        context.setup(&window, new QWK::QuickItemDelegate());
+        QVERIFY(context.setTitleBar(&title));
+        QVERIFY(context.setHitTestVisible(&excluded, true));
+        QVERIFY(context.setHitTestVisible(&nested, true));
+        QVERIFY(context.setSystemButton(QWK::WindowAgentBase::Close, &button));
+        const QPoint excludedPoint(20, 10), nestedPoint(120, 10), buttonPoint(320, 10);
+        QWK::WindowAgentBase::SystemButton role = QWK::WindowAgentBase::Unknown;
+        QVERIFY(!context.isInTitleBarDraggableArea(excludedPoint));
+        QVERIFY(!context.isInTitleBarDraggableArea(nestedPoint));
+        QVERIFY(context.isInSystemButtons(buttonPoint, &role));
+
+        excluded.setEnabled(false);
+        QVERIFY(context.isInTitleBarDraggableArea(excludedPoint));
+        excluded.setEnabled(true);
+        excluded.setVisible(false);
+        QVERIFY(context.isInTitleBarDraggableArea(excludedPoint));
+        excluded.setVisible(true);
+        QVERIFY(!context.isInTitleBarDraggableArea(excludedPoint));
+
+        container.setEnabled(false);
+        QVERIFY(context.isInTitleBarDraggableArea(nestedPoint));
+        container.setEnabled(true);
+        container.setVisible(false);
+        QVERIFY(context.isInTitleBarDraggableArea(nestedPoint));
+        container.setVisible(true);
+        QVERIFY(!context.isInTitleBarDraggableArea(nestedPoint));
+
+        button.setEnabled(false);
+        QVERIFY(!context.isInSystemButtons(buttonPoint, &role));
+        QVERIFY(context.isInTitleBarDraggableArea(buttonPoint));
+        button.setEnabled(true);
+        button.setVisible(false);
+        QVERIFY(!context.isInSystemButtons(buttonPoint, &role));
+        button.setVisible(true);
+
+        title.setEnabled(false); // Disables every registered item as well.
+        QVERIFY(!context.isInTitleBarDraggableArea(QPoint(250, 10)));
+        QVERIFY(!context.isInSystemButtons(buttonPoint, &role));
+    }
 #endif
 
 #ifdef TEST_WIDGETS
@@ -367,6 +428,7 @@ private Q_SLOTS:
         QWK::WidgetItemDelegate delegate;
         QCOMPARE(delegate.mapGeometryToScene(clipped), QRect(80, 0, 60, 30));
     }
+
 #endif
 };
 

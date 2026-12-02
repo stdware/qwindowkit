@@ -258,6 +258,7 @@ Key points:
 - Call `setup(this)` as early as possible, especially before applying size constraints.
 - `setTitleBar()` marks the draggable title bar area.
 - Controls inside the title bar that need mouse input must be registered with `setHitTestVisible(widget, true)`.
+- Hit tests ignore hidden and disabled controls, including through an ancestor. The area of such a control is draggable, and such a system button is not recognized.
 - System button hints do not connect click behavior. You still connect the buttons yourself.
 
 ## Widgets: Interactive Title Bar Controls

@@ -18,6 +18,8 @@ namespace QWK {
 
         It provides interfaces for QtQuick and processes some Qt events related to the QQuickItem
         instance. The usage of all APIs is consistent with the \a Widgets module.
+
+        Hit tests ignore a hidden or disabled item, also if the state belongs to an ancestor.
     */
 
     QuickWindowAgentPrivate::QuickWindowAgentPrivate() = default;

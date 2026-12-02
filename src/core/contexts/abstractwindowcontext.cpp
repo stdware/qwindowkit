@@ -122,8 +122,11 @@ namespace QWK {
             return false;
         }
 
+        // Hidden and disabled items receive no mouse input, like hidden and disabled title bars
+        // and system buttons, therefore they do not exclude the area from dragging.
         for (auto &&item : std::as_const(m_hitTestVisibleItems)) {
-            if (item && m_delegate->isVisible(item) && m_delegate->containsScenePoint(item, pos)) {
+            if (item && m_delegate->isVisible(item) && m_delegate->isEnabled(item) &&
+                m_delegate->containsScenePoint(item, pos)) {
                 return false;
             }
         }

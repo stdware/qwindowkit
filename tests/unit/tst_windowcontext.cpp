@@ -393,6 +393,10 @@ private Q_SLOTS:
         excluded.visible = false;
         QVERIFY(f.context.isInTitleBarDraggableArea(point));
         excluded.visible = true;
+        excluded.enabled = false; // A disabled item receives no mouse input either.
+        QVERIFY(f.context.isInTitleBarDraggableArea(point));
+        excluded.enabled = true;
+        QVERIFY(!f.context.isInTitleBarDraggableArea(point));
         QVERIFY(f.context.setHitTestVisible(&excluded, false));
         QVERIFY(!f.context.isHitTestVisible(&excluded));
         QVERIFY(f.context.isInTitleBarDraggableArea(point));
