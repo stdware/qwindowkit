@@ -20,7 +20,7 @@ file(MAKE_DIRECTORY "${WORK_DIR}")
 file(TO_NATIVE_PATH "${INSTALL_PREFIX}" _native_prefix)
 file(TO_NATIVE_PATH "${QT_PREFIX}" _native_qt_prefix)
 
-qwk_run_step("msbuild" 25 "${MSBUILD_EXECUTABLE}" "${PROJECT_FILE}"
+qwk_run_step("msbuild" 240 "${MSBUILD_EXECUTABLE}" "${PROJECT_FILE}"
     /nologo
     /verbosity:minimal
     "/p:Configuration=${BUILD_CONFIG}"

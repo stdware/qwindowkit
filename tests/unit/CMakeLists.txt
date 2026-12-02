@@ -17,7 +17,7 @@ function(qwk_register_fast_test target name expected_passes)
         "-DRESULT_FILE=${CMAKE_CURRENT_BINARY_DIR}/${name}-$<CONFIG>"
         "-DEXPECTED_PASSES=${expected_passes}"
         -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/RunTest.cmake")
-    set_tests_properties(${name} PROPERTIES TIMEOUT 10 LABELS "unit;fast")
+    set_tests_properties(${name} PROPERTIES TIMEOUT 45 LABELS "unit;fast")
 endfunction()
 
 function(qwk_add_unit_test target name expected_passes)

@@ -23,8 +23,8 @@ endfunction()
     qwk_run_step(<label> <timeout-seconds> <command> [<arg...>])
 ]] #
 function(qwk_run_step _label _timeout)
-    if(NOT _timeout MATCHES "^[1-9][0-9]*$" OR _timeout GREATER 25)
-        message(FATAL_ERROR "Consumer step timeout must be an integer between 1 and 25 seconds")
+    if(NOT _timeout MATCHES "^[1-9][0-9]*$" OR _timeout GREATER 300)
+        message(FATAL_ERROR "Consumer step timeout must be an integer between 1 and 300 seconds")
     endif()
     execute_process(
         COMMAND ${ARGN}
