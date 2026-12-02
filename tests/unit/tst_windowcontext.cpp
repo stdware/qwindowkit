@@ -478,6 +478,26 @@ private Q_SLOTS:
     }
 #endif
 
+    // The base context supports no platform attribute: with a handle, every write is rejected,
+    // and cached values are dropped when they are replayed for a new handle.
+    void baseContextRejectsPlatformAttributes() {
+        struct BaseContext : QWK::AbstractWindowContext {
+        protected:
+            void winIdChanged(WId, WId) override {}
+        };
+        QWindow window;
+        auto delegate = new Delegate(&window);
+        BaseContext context;
+        context.setup(&window, delegate);
+        QVERIFY(context.setWindowAttribute("alpha", 1)); // Cached without a handle.
+        QCOMPARE(context.windowAttribute("alpha").toInt(), 1);
+        delegate->id = 1;
+        context.notifyWinIdChange();
+        QVERIFY(!context.windowAttribute("alpha").isValid());
+        QVERIFY(!context.setWindowAttribute("beta", 2));
+        QVERIFY(!context.windowAttribute("beta").isValid());
+    }
+
     // Only the part of a control inside the title bar takes part in hit tests.
     void controlsOutsideTitleBarAreIgnored() {
         Fixture f;

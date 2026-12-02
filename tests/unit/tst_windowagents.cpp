@@ -4,11 +4,15 @@
 #include <memory>
 #include <type_traits>
 
+#include <QtCore/qscopeguard.h>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
+#include <QWKCore/qwkconfig.h>
 #include <QWKCore/private/windowagentbase_p.h>
 #ifdef TEST_WIDGETS
 #  include <QtWidgets/QApplication>
+#  include <QtWidgets/QDockWidget>
+#  include <QtWidgets/QHBoxLayout>
 #  include <QWKWidgets/widgetwindowagent.h>
 #endif
 #ifdef TEST_QUICK
@@ -149,6 +153,66 @@ private Q_SLOTS:
             QVERIFY(!other.isVisible());
         });
     }
+
+    // Without a factory method, each platform creates its own context. The hosts never create
+    // a native window, therefore no platform resource is allocated.
+    void defaultContextFactory_data() { agentRows(); }
+    void defaultContextFactory() {
+        QFETCH(bool, quick);
+#if QWINDOWKIT_CONFIG(FORCE_QT_WINDOW_CONTEXT)
+        const QString expected = QStringLiteral("qt");
+#elif defined(Q_OS_WINDOWS)
+        const QString expected = QStringLiteral("win32");
+#elif defined(Q_OS_MACOS)
+        const QString expected = QStringLiteral("cocoa");
+#else
+        // The offscreen platform is neither Wayland nor X11.
+        const QString expected = QStringLiteral("qt");
+#endif
+        const auto previous = QWK::WindowAgentBasePrivate::windowContextFactoryMethod;
+        QWK::WindowAgentBasePrivate::windowContextFactoryMethod = nullptr;
+        const auto restore = qScopeGuard(
+            [&] { QWK::WindowAgentBasePrivate::windowContextFactoryMethod = previous; });
+        Q_UNUSED(quick)
+#ifdef TEST_WIDGETS
+        if (!quick) {
+            struct Probe : QWK::WidgetWindowAgent {
+                QString key() const { return d_ptr->context->key(); }
+            };
+            QWidget window;
+            Probe agent;
+            QVERIFY(agent.setup(&window));
+            QCOMPARE(agent.key(), expected);
+            QVERIFY(!window.testAttribute(Qt::WA_WState_Created));
+        }
+#endif
+#ifdef TEST_QUICK
+        if (quick) {
+            struct Probe : QWK::QuickWindowAgent {
+                QString key() const { return d_ptr->context->key(); }
+            };
+            QQuickWindow window;
+            Probe agent;
+            QVERIFY(agent.setup(&window));
+            QCOMPARE(agent.key(), expected);
+            QVERIFY(!window.handle());
+        }
+#endif
+    }
+
+#ifdef TEST_WIDGETS
+    // Debug builds report the unsupported host. Setup succeeds in every build.
+    void dockWidgetHostIsReported() {
+        QDockWidget dock;
+        QWK::WidgetWindowAgent agent;
+#  if defined(_DEBUG) || !defined(NDEBUG)
+        QTest::ignoreMessage(QtWarningMsg,
+                             "QWK::WidgetWindowAgent: QWindowKit does not support QDockWidget as "
+                             "top window.");
+#  endif
+        QVERIFY(agent.setup(&dock));
+    }
+#endif
 
     void setupAfterHostDestruction_data() { agentRows(); }
     void setupAfterHostDestruction() {
@@ -433,6 +497,40 @@ private Q_SLOTS:
 
         agent.reset();
         QVERIFY(other->testAttribute(attribute));
+    }
+
+    void widgetSafeAreaTracksTitleBarSubtree() {
+        constexpr auto attribute = Qt::WA_ContentsMarginsRespectsSafeArea;
+        ContextKeyGuard key(QStringLiteral("cocoa"));
+        QWidget window;
+        auto windowLayout = new QHBoxLayout(&window);
+        auto title = new QWidget;
+        windowLayout->addWidget(title);
+        auto titleLayout = new QHBoxLayout(title);
+        auto child = new QWidget;
+        titleLayout->addWidget(child);
+        auto popup = new QWidget(title, Qt::Window); // A child window inside the title bar.
+        std::ignore = new QObject(title);            // A child that is not a widget.
+        for (auto widget : {&window, title, child, popup})
+            widget->setAttribute(attribute, true);
+
+        QWK::WidgetWindowAgent agent;
+        QVERIFY(agent.setup(&window));
+        agent.setTitleBar(title);
+        QVERIFY(!title->testAttribute(attribute));
+        QVERIFY(!child->testAttribute(attribute));
+        QVERIFY(popup->testAttribute(attribute)); // A separate window keeps its safe area.
+
+        // Unrelated events schedule no update.
+        QEvent unrelated(QEvent::User);
+        QCoreApplication::sendEvent(title, &unrelated);
+
+        // A widget that leaves the title bar subtree gets its attribute back.
+        child->setParent(&window);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        QVERIFY(child->testAttribute(attribute));
+        QVERIFY(!title->testAttribute(attribute));
+        QVERIFY(popup->testAttribute(attribute));
     }
 
     void widgetSafeAreaOptOut_data() {

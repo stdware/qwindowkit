@@ -3,6 +3,7 @@
 
 #include <functional>
 #include <memory>
+#include <QtCore/QThread>
 #include <QtTest/QTest>
 #include <QWKCore/private/qwkglobal_p.h>
 
@@ -93,6 +94,31 @@ private Q_SLOTS:
         QVERIFY(!QWK::forwardObjectEventFilters(&current, &receiver, &event));
         QCOMPARE(remaining.calls, 1);
         QCOMPARE(current.calls, 0);
+    }
+
+    // Qt skips an event filter that lives in another thread, and so does the forwarding.
+    void filtersInOtherThreadsAreSkipped() {
+        QObject receiver;
+        Filter remaining, foreign, current;
+        receiver.installEventFilter(&remaining);
+        receiver.installEventFilter(&foreign);
+        receiver.installEventFilter(&current);
+        QThread thread;
+        thread.start();
+        foreign.moveToThread(&thread);
+        QEvent event(QEvent::User);
+        QTest::ignoreMessage(QtWarningMsg,
+                             "QCoreApplication: Object event filter cannot be in a different "
+                             "thread.");
+        QVERIFY(!QWK::forwardObjectEventFilters(&current, &receiver, &event));
+        QCOMPARE(foreign.calls, 0);
+        QCOMPARE(remaining.calls, 1);
+        // Only the owning thread can move the filter back before it is destroyed here.
+        QMetaObject::invokeMethod(
+            &foreign, [&] { foreign.moveToThread(receiver.thread()); },
+            Qt::BlockingQueuedConnection);
+        thread.quit();
+        QVERIFY(thread.wait(5000));
     }
 
     void applicationReceiverIsExcluded() {
