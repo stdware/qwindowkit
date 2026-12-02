@@ -55,22 +55,38 @@ elseif(TARGET Qt${QT_VERSION_MAJOR}::qmake)
     qwk_get_imported_location(Qt${QT_VERSION_MAJOR}::qmake _qmake_executable)
 endif()
 
-set(_qt_prefix)
+set(_qmake_prefix)
 
+# A qmake that fails to answer a query is unusable for the qmake test as well. The query failure is
+# therefore a warning that skips the qmake test instead of a configure error. The CI check of the
+# registered tests reports the skipped test.
 if(_qmake_executable)
     execute_process(
         COMMAND ${_qmake_executable} -query QT_INSTALL_PREFIX
-        OUTPUT_VARIABLE _qt_prefix
+        OUTPUT_VARIABLE _qmake_prefix
         OUTPUT_STRIP_TRAILING_WHITESPACE
         ERROR_VARIABLE _qt_query_error
         RESULT_VARIABLE _qt_query_result
         TIMEOUT 30
     )
     if(NOT "${_qt_query_result}" STREQUAL "0")
-        message(FATAL_ERROR "qmake prefix query failed (${_qt_query_result}): ${_qt_query_error}")
+        message(WARNING "qmake prefix query failed (${_qt_query_result}): ${_qt_query_error}\n"
+            "The qmake build system test is skipped.")
+        set(_qmake_executable)
+        set(_qmake_prefix)
     endif()
+endif()
+
+# The Qt prefix locates Qt for the CMake and MSBuild consumers. QT6_INSTALL_PREFIX is set by the
+# Qt 6 package. The derivation from Qt<major>_DIR assumes <prefix>/lib/cmake/Qt<major> and yields
+# a wrong prefix for multiarch layouts such as /usr/lib/<triplet>/cmake/Qt<major>.
+set(_qt_prefix)
+
+if(QT${QT_VERSION_MAJOR}_INSTALL_PREFIX)
+    set(_qt_prefix ${QT${QT_VERSION_MAJOR}_INSTALL_PREFIX})
+elseif(_qmake_prefix)
+    set(_qt_prefix ${_qmake_prefix})
 elseif(Qt${QT_VERSION_MAJOR}_DIR)
-    # <prefix>/lib/cmake/Qt<major>
     get_filename_component(_qt_prefix "${Qt${QT_VERSION_MAJOR}_DIR}/../../.." ABSOLUTE)
 endif()
 
@@ -101,7 +117,7 @@ if(_qmake_executable AND QWINDOWKIT_TEST_MAKE_PROGRAM)
     )
     set_tests_properties(buildsystems.qmake PROPERTIES FIXTURES_REQUIRED qwk_install_tree TIMEOUT 360)
 else()
-    message(STATUS "qmake or a make tool was not found, skipping the qmake build system test")
+    message(STATUS "qmake or a make tool is unavailable, skipping the qmake build system test")
 endif()
 
 # ----------------------------------
