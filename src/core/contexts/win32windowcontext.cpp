@@ -600,8 +600,7 @@ namespace QWK {
 
                     // case WM_NCHITTEST: {
                     //     // The child window must return HTTRANSPARENT when processing
-                    //     WM_NCHITTEST for
-                    //     // the parent window to receive WM_NCHITTEST.
+                    //     // WM_NCHITTEST for the parent window to receive WM_NCHITTEST.
                     //     if (!currentMessage || !currentMessage->context) {
                     //         auto rootHWnd = ::GetAncestor(msg->hwnd, GA_ROOT);
                     //         if (rootHWnd != msg->hwnd) {
