@@ -53,7 +53,8 @@ Commit range: [`1.5.0..18aa5cc`](https://github.com/stdware/qwindowkit/compare/1
 - macOS: preserve custom system button positions after native layout, and prevent safe-area insets from shifting widget content. (#131, #166, #255)
 - macOS: restore the window menu's Fill and Center actions. (#235)
 - macOS: track the Qt Quick system button area through the transforms of all its ancestors and across window changes, place the native buttons in the transformed area, and stop using an area callback that has been replaced or whose window has been destroyed.
-- macOS: keep StyleAgent notifications safe if a receiver creates or destroys agents or triggers a nested notification, and remove Cocoa method replacements that only forwarded calls.
+- macOS: remove Cocoa method replacements that only forwarded calls.
+- macOS and Windows: keep StyleAgent notifications safe if a receiver creates or destroys agents, and deliver the newest theme and accent color if a receiver triggers a nested notification.
 - Linux: fix X11 system menu pointer grabs that freeze the UI, guard missing native resources, and correct Wayland menu coordinates, API availability checks, and native call signatures. (#213)
 - Qt fallback: compute the resize edges per axis for windows with a fixed width or height, and restore the complete cursor that the application had set when the resize cursor is no longer shown.
 - Manual window moves keep the grabbed point of the title bar on an available screen area, including negative coordinates on multi-monitor setups.
