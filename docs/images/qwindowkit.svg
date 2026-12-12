@@ -1,0 +1,30 @@
+<!-- Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware) -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 216" width="240" height="216" role="img" aria-labelledby="title">
+  <title id="title">QWindowKit</title>
+  <defs>
+    <linearGradient id="frame" gradientUnits="userSpaceOnUse" x1="28" y1="16" x2="200" y2="187">
+      <stop stop-color="#00e7a4"/>
+      <stop offset=".34" stop-color="#00c4cf"/>
+      <stop offset=".67" stop-color="#0088fa"/>
+      <stop offset="1" stop-color="#102be7"/>
+    </linearGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="139" y1="168" x2="161" y2="149">
+      <stop stop-color="#0639bc"/>
+      <stop offset="1" stop-color="#051577"/>
+    </linearGradient>
+    <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="149" y1="134" x2="217" y2="212">
+      <stop stop-color="#00c1e4"/>
+      <stop offset=".48" stop-color="#0083ff"/>
+      <stop offset="1" stop-color="#1028ee"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#frame)" fill-rule="evenodd" d="M46 7H188A40 40 0 0 1 228 47V154A40 40 0 0 1 188 194H46A40 40 0 0 1 6 154V47A40 40 0 0 1 46 7ZM48 49A17 17 0 0 0 31 66V149A17 17 0 0 0 48 166H183A17 17 0 0 0 200 149V66A17 17 0 0 0 183 49Z"/>
+  <g fill="#fff">
+    <circle cx="39" cy="29" r="6.5"/>
+    <circle cx="60" cy="29" r="6.5"/>
+    <circle cx="81" cy="29" r="6.5"/>
+  </g>
+  <path fill="url(#fold)" d="M124 143L131 166H158L139 141Z"/>
+  <path fill="url(#tail)" d="M124 143Q127 137 135 137H168Q176 137 182 143L231 195C237 202 233 209 225 209H194Q187 209 181 203L132 149Q128 145 124 143Z"/>
+</svg>

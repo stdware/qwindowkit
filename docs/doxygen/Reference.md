@@ -6,7 +6,8 @@
 | Documentation | English | 简体中文 |
 |---|---|---|
 | Build, integration and QML usage | [User manual](../UserManual.md) | [用户手册](../UserManual.zh-CN.md) |
-| Release history and migration | [Changelog](../../CHANGELOG.md) | [更新日志](../CHANGELOG.zh-CN.md) |
+| Migration from 1.x to 2.0 | [Migration guide](../Migration.md) | [迁移指南](../Migration.zh-CN.md) |
+| Release history | [Changelog](../../CHANGELOG.md) | [更新日志](../CHANGELOG.zh-CN.md) |
 
 ## C++ modules
 

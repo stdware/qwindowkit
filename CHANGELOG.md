@@ -5,75 +5,59 @@
 
 **Language:** English | [简体中文](./docs/CHANGELOG.zh-CN.md)
 
-Historical versions and dates follow the Git tags, including the original names `1.1`, `1.2`, and `1.3`. Each entry summarizes the commits since the preceding tag, and the first entry covers the initial implementation. Untagged development version bumps, including `1.5.1`, are included in the next release's changes. Internal work is condensed into one line per version.
+## 2.0.0 — Unreleased
 
-## 1.6.0 — Unreleased
+Commit range: [`1.5.0..2.0`](https://github.com/stdware/qwindowkit/compare/1.5.0...2.0).
 
-Commit range: [`1.5.0..main`](https://github.com/stdware/qwindowkit/compare/1.5.0...main).
+Version 2.0 replaces window agents with a single window chrome per window and requires Qt 6.9 or later and C++20. Support for Qt 5 and Windows versions before Windows 10 version 1809 has ended. See the [migration guide from 1.x to 2.0](./docs/Migration.md).
 
-### Features and behavior changes
+### Window behavior
 
-- Add macOS Liquid Glass effects, including regular and clear styles, tint colors, and rounded corners. (#233)
-- Add the `dwm-border-color` window attribute for Windows 11 border colors. (#226)
-- Add the `no-system-menu` window attribute to disable the native Windows system menu.
-- Keep macOS system buttons hidden when AppKit would otherwise show them again after closing a panel. (#228)
-- Allow disabling the Windows resize flicker workaround with `QWK_DISABLE_FLICKER_WORKAROUND`.
-- Allow disabling the macOS Widgets safe-area workaround with `QWK_DISABLE_SAFE_AREA_WORKAROUND`. (#255)
-- Add a warning when setting up a window agent on an unsupported `QDockWidget`.
-- Make `windowAttribute()` callable from QML, so that QML can read the window attributes it sets.
-- Hit-test the area in which Qt delivers mouse input: Qt Quick items through their full transform, including ancestors, and their containment masks; widgets within the rectangles and masks of all their ancestors.
-- Ignore disabled hit-test visible controls, widgets with `Qt::WA_TransparentForMouseEvents`, and the parts of system buttons outside the title bar in hit tests. A window without a title bar has no system buttons, and fully transparent controls still take part in hit tests. The complete rules are documented in the user manual and the API reference.
-- Build without the qmsetup submodule. Output directories are set with `QWINDOWKIT_BUILD_DIR` or the individual `QWINDOWKIT_BUILD_*_DIR` variables, and tests are enabled with `QWINDOWKIT_BUILD_TESTS`. (#257)
-- Compile every target with the highest regular warning level of the compiler, `/W4` or `-Wall -Wextra -Wpedantic`, and treat warnings as errors. Enable link-time optimization and dead code elimination for shared libraries and executables in the Release and MinSizeRel configurations. MSVC and clang-cl compile with `/permissive-` and `/utf-8` and additionally use `/Zc:inline`, `/OPT:ICF`, and `/OPT:LBR` in these configurations.
-- On Unix platforms, installed shared libraries and executables carry an RPATH relative to their own location, `$ORIGIN` or `@loader_path`, which finds the libraries in `CMAKE_INSTALL_LIBDIR`. The installed macOS libraries carried no RPATH before. A `CMAKE_INSTALL_RPATH` of the caller takes precedence, which on Linux was replaced before.
-- macOS: the `.mm` sources are compiled as Objective-C++ with the OBJCXX language of CMake, which the build enables on Apple platforms.
-- CI builds both configurations with the Ninja Multi-Config generator.
-- Add an FPS display to the Qt Quick example.
-- Document the public interface with Doxygen comments in the installed headers, and replace the tutorial, the Visual Studio guide, and the FramelessHelper notes with a user manual in English and Chinese.
-- Qt 6.3 and later: generate and install the QML module metadata `qmldir` and `QWKQuick.qmltypes` for Qt Creator and `qmllint`. The CMake package sets `QWindowKit_QML_IMPORT_PATH`, and the qmake `.pri` adds the installed directory to `QML_IMPORT_PATH`.
-- The CMake package reports requested components that were not built before it looks for Qt, treats missing optional components as not found, and uses the Qt major version of the build, recorded in `QWindowKit_QT_VERSION_MAJOR`.
-- macOS: a double-click on the custom title bar maximizes or restores the window only if `Qt::WindowMaximizeButtonHint` is set, as in the Qt fallback context.
-- Setting an unknown or out-of-range system button role is ignored. `setTitleBar(nullptr)` removes the title bar. Every change of the title bar, including the first assignment, unsets the system buttons and hit-test visible controls and emits `systemButtonChanged(role, nullptr)` for each unset system button. Destroying the current title bar has the same effect as removing it and emits the title bar change signal with `nullptr`. (#270)
-- A successful nested write of the same window attribute takes precedence over the outer call, which returns false, and window recreation replays each cached attribute at most once. Windows effect attributes return false if a required platform call fails.
+- Window settings persist across native handle recreation. Disabling the chrome cancels pending input and restores the frame.
+- Widgets and Quick support built-in title bars, custom hit tests, keyboard input and accessible button names. Qt Designer includes an optional title bar plugin.
+- System button roles provide default actions, including stay-on-top and full screen.
+- Windows adds frame color (#226), inactive border color and corner preferences. Applications can set the width of a client-side border.
+- macOS adds regular and clear Liquid Glass, tint and corner radius on macOS 26 (#233). Custom frames use Qt's expanded client area and transparent title bar flags.
+- The platform switches `QWK_DISABLE_FLICKER_WORKAROUND` and `QWK_DISABLE_SAFE_AREA_WORKAROUND` control the Windows resize and macOS safe-area adjustments (#255).
 
-### Compatibility
+### Build and distribution
 
-- Linux: the installed header `qwindowkit_linux.h` is replaced by `qwindowkit_x11.h` and `qwindowkit_wayland.h`. The Wayland context requires Qt 6.5 or later and the X11 context requires the `xcb` feature of Qt. Other configurations use the Qt fallback context.
-- Windows: `qwindowkit_windows.h` no longer includes the private Qt header `qwinregistry_p.h` and no longer provides `WindowsRegistryKey`. `QWK::Private::readRegistryDword()` reads `REG_DWORD` values and `REG_QWORD` values within the DWORD range.
-- Private headers: the window context hook `virtual_hook()` is replaced by typed virtual functions, `WindowItemDelegate::window()` is removed, `WindowItemDelegate::containsScenePoint()` is added, and the dispatcher state moves to the new installed private header `eventdispatch_p.h`. `AbstractWindowContext::windowAttributeChanged()` no longer receives the previous value, the emulated Windows 10 border painting is removed, and `WidgetItemDelegate` and `QuickItemDelegate` store the cursor that they replace. The private headers `screenrectcallback_p.h`, `styleagentregistry_p.h`, `quicksystembuttonarea_p.h` and `qmltypes_p.h` are added. Code that subclasses private classes requires adaptation.
-- Registrations made before the first `setTitleBar()` call are unset by that call, whereas 1.5.0 kept them. Applications register system buttons and hit-test visible controls after setting the title bar. (#270)
-- Private headers: `WindowAgentBasePrivate` declares the pure virtual functions `notifyTitleBarReplaced()` and `notifyTitleBarDestroyed()` and is therefore abstract, and `AbstractWindowContext::removeTitleBar()` is added. (#270)
-- CMake: `find_package(QWindowKit)` no longer sets `QT_VERSION_MAJOR` in the scope of the consumer. Consumers read `QWindowKit_QT_VERSION_MAJOR` instead.
-- Qt Quick: with Qt 6.3 and later, the generated registration registers the `QWindowKit` QML module when the library is loaded. Static builds still require `QWK::registerTypes()`, which references the generated registration.
-- `WindowAgentBase::SystemButton` has the fixed underlying type `int`. The change is source compatible.
+- CMake no longer depends on qmsetup (#257). Installed targets require a matching Qt minor version and expose only public headers.
+- Native qmake projects and installed Qt modules replace manual `.pri` imports. MSBuild supports Visual Studio solution generation and per-configuration imports.
+- Added xmake and Meson entry points, CPack archives and a local vcpkg overlay.
+- The Quick installation includes QML tooling metadata. Static consumers receive resource initialization support.
+- The API reference includes the enabled modules and the English and Simplified Chinese documentation. Documentation generation uses the C++ target settings even in mixed-language builds.
 
 ### Bug fixes
 
+- Preserve Quick title bar hit testing and button activation when a closed `Drawer` leaves an empty overlay above the window content.
+- Expose the Widgets maximize and full screen actions as command buttons to assistive technology. Support Enter activation and prevent transient changes to the checked state of the stay-on-top button if the action is declined.
+- Prevent two simultaneous highlights during keyboard navigation of the Windows system menu.
+- Prevent blank system menus on Windows 11 by disabling animation for the native popup.
+- Keep thin custom borders visible and continuous around Windows 11 corners when system borders are disabled.
+- Display Qt Quick window titles as plain text even if the title contains markup.
+- Restrict native backends to their matching platform plugins to prevent invalid native handle access on offscreen platforms.
 - Windows: preserve client geometry when installing custom frames, prevent window drift, and retain visibility when updating titles or icons. (#243)
-- Windows: apply the custom frame only to the managed window's `WM_NCCALCSIZE`, and preserve the window context across nested messages. (#258, #265)
+- Windows: apply the custom frame only to the `WM_NCCALCSIZE` of the managed window, and preserve the backend across nested messages. (#258, #265)
 - Windows: preserve the left-button state when forwarding caption clicks, and preserve queued caption button transitions. (#259, #267)
-- Windows: fix overlapping top borders, and destroy the Qt Quick Windows 10 border item together with its agent. The Qt Quick border is drawn by a scene graph node, and the native border is drawn on the render thread without access to the window context. (#229, #252)
-- Windows: keep explicitly set `extra-margins` and `dark-mode` attributes across native window recreation, and apply the activation margins of the Windows 10 border without changing the cached attribute.
-- Windows: report failures of effect attributes, restore the previous frame margins if an effect cannot be applied, and keep newer material settings made by nested updates.
+- Windows: fix overlapping top borders, and destroy the Qt Quick Windows 10 border item together with its window chrome. The Qt Quick border is drawn by a scene graph node, and the native border is drawn on the render thread without access to the backend. (#229, #252)
+- Windows: restore the previous frame margins if an effect cannot be applied.
 - Windows: keep the caption of windows with a fixed width or height draggable.
-- Windows: keep the predecessor window procedure of each window, deliver `WM_NCDESTROY` to the original procedure chain, and stop system menu and native handle callbacks after the window or the context is destroyed.
-- Windows: correct accent colors.
-- Lifecycle: prevent crashes when a callback destroys a window, an agent, or an event dispatcher during event dispatch or inside the window procedure, and stop invoking an event filter repeatedly if it reinstalls itself during a dispatch.
-- macOS: fix invalid window proxy access, handle unavailable system buttons, retain native views until proxy cleanup, and prevent crashes after the system button area is destroyed. (#234, #242, #255)
-- macOS: preserve custom system button positions after native layout, and prevent safe-area insets from shifting widget content. (#131, #166, #255)
-- macOS: restore the window menu's Fill and Center actions. (#235)
-- macOS: track the Qt Quick system button area through the transforms of all its ancestors and across window changes, place the native buttons in the transformed area, and stop using an area callback that has been replaced or whose window has been destroyed.
-- macOS: remove Cocoa method replacements that only forwarded calls.
-- macOS and Windows: keep StyleAgent notifications safe if a receiver creates or destroys agents, and deliver the newest theme and accent color if a receiver triggers a nested notification.
-- Linux: fix X11 system menu pointer grabs that freeze the UI, guard missing native resources, and correct Wayland menu coordinates, API availability checks, and native call signatures. (#213)
-- Qt fallback: compute the resize edges per axis for windows with a fixed width or height, and restore the complete cursor that the application had set when the resize cursor is no longer shown.
+- Windows: keep the predecessor window procedure of each window, deliver `WM_NCDESTROY` to the original procedure chain, and stop system menu and native handle callbacks after the window or the backend is destroyed.
+- Lifecycle: prevent crashes when a callback destroys a window, a window chrome, or an event dispatcher during event dispatch or inside the window procedure, and stop invoking an event filter repeatedly if it reinstalls itself during a dispatch.
+- macOS: fix invalid window proxy access, handle unavailable system buttons, retain native views until proxy cleanup, and prevent crashes after the native button area is destroyed. (#234, #242, #255)
+- Preserve macOS button placement and visibility after native layout and panel dismissal. Prevent safe-area insets from shifting widget content. (#131, #166, #228, #255)
+- macOS: restore the Fill and Center actions of the window menu. (#235)
+- macOS: track the Qt Quick native button area through the transforms of all its ancestors and across window changes.
+- Correct X11 root coordinates and Wayland surface coordinates for system menu requests. Release X11 pointer grabs and handle unavailable native resources. (#213)
+- Qt backend: compute the resize edges per axis for windows with a fixed width or height, and restore the complete cursor that the application had set when the resize cursor is no longer shown.
+- The emulated resize, which macOS and window managers without a system resize use, stops the moved edge at the minimum and the maximum size of the window, so that the opposite edge stays.
 - Manual window moves keep the grabbed point of the title bar on an available screen area, including negative coordinates on multi-monitor setups.
-- Build and installation: fix Windows 7 builds and macOS ARM64 consumers with recent Apple Clang, preserve output directory settings of a parent project, and exclude the StyleAgent headers if StyleAgent is disabled. (#250)
+- Build and installation: fix macOS ARM64 consumers with recent Apple Clang and preserve output directory settings of a parent project. (#250)
 - Build and installation: pass the static import macros of the MSBuild property sheet to the compiler, add the Windows system libraries to the qmake files of static builds, and install only the qmake files of the modules of the current configuration.
-- Qt Quick: fix FPS sampling and builds with StyleAgent disabled.
-- Examples: preserve the custom Linux title bar, correct QML window and effect configuration, and set up the QML window agent before registering the title bar and system buttons. (#239)
-
-Other refactoring and optimizations, including dependency, documentation, test, and CI updates.
+- Include static Quick resource objects in the install dependencies and resolve private Qt dependencies without changing consumer warning settings.
+- Avoid duplicate static library entries on supported Apple linkers.
+- Examples: preserve the custom Linux title bar and correct the QML window and effect configuration. (#239)
 
 ## 1.5.0 — 2026-01-18
 
@@ -96,8 +80,6 @@ Commit range: [`1.4.0..1.5.0`](https://github.com/stdware/qwindowkit/compare/1.4
 - Fix builds with Qt 6.10.1 and later, Qt 6.11, Qt 5 on Linux, and `WIN32_LEAN_AND_MEAN` on Windows.
 - Fix CMake variable handling and avoid overriding parent project settings when built as a subproject.
 
-Other refactoring and optimizations, including dependency and documentation updates.
-
 ## 1.4.0 — 2025-05-23
 
 Commit range: [`1.3.2..1.4.0`](https://github.com/stdware/qwindowkit/compare/1.3.2...1.4.0).
@@ -116,8 +98,6 @@ Commit range: [`1.3.2..1.4.0`](https://github.com/stdware/qwindowkit/compare/1.3
 - Fix possible Qt Quick crashes and problems reopening windows. (#179)
 - Fix compatibility with older Windows SDKs and missing Windows API declarations.
 - Build examples as GUI applications on Windows.
-
-Other refactoring and optimizations, including dependency and documentation updates.
 
 ## 1.3.2 — 2025-02-09
 
@@ -147,8 +127,6 @@ Commit range: [`1.2..1.3`](https://github.com/stdware/qwindowkit/compare/1.2...1
 - Reject Qt 6.6.0 and 6.6.1 builds affected by a critical upstream Windows windowing bug.
 - Fix compilation and qmake integration issues, QML example behavior, and mutually exclusive visual effect selection in the Widgets example. (#137)
 
-Other refactoring and optimizations, including dependency and documentation updates.
-
 ## 1.2 — 2024-09-10
 
 Commit range: [`1.1..1.2`](https://github.com/stdware/qwindowkit/compare/1.1...1.2).
@@ -168,8 +146,6 @@ Commit range: [`1.1..1.2`](https://github.com/stdware/qwindowkit/compare/1.1...1
 - Fix installed CMake dependency discovery, qmake static import macros, and MSBuild integration. (#81)
 - Fix example window behavior and system menu event handling.
 
-Other refactoring and optimizations, including dependency and documentation updates.
-
 ## 1.1 — 2024-04-30
 
 Commit range: [`1.0.1..1.1`](https://github.com/stdware/qwindowkit/compare/1.0.1...1.1).
@@ -187,8 +163,6 @@ Commit range: [`1.0.1..1.1`](https://github.com/stdware/qwindowkit/compare/1.0.1
 - Improve the Windows 10 top border workaround and compatibility with Qt 6.6.1 frameless window handling. (#23)
 - Use dynamically resolved Windows APIs correctly on older systems.
 - Fix CMake package configuration, MSBuild integration, and builds with StyleAgent disabled.
-
-Other refactoring and optimizations, including dependency and documentation updates.
 
 ## 1.0.1 — 2024-01-01
 
@@ -208,5 +182,3 @@ Initial tagged version: [`c2e349f`](https://github.com/stdware/qwindowkit/tree/1
 - Fix initial Windows title bar dragging, hover, hit testing, maximization, visibility, shadow, and top border issues, including Windows 7 window behavior. (#9)
 - Fix macOS window and blur view behavior and Qt Quick integration issues.
 - Fix Qt 5 compilation and establish Qt 5.12.8 compatibility.
-
-Other refactoring and optimizations.

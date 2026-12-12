@@ -5,75 +5,59 @@
 
 **语言：** 简体中文 | [English](../CHANGELOG.md)
 
-历史版本名称和日期以 Git 标签为准，保留 `1.1`、`1.2`、`1.3` 等原始名称。各版本记录上一个标签之后的提交，首个版本记录初始实现。没有对应标签的开发版本号变更（包括 `1.5.1`）归入下一个版本的更新。每个版本的内部改动合并为一句。
+## 2.0.0 — 未发布
 
-## 1.6.0 — 未发布
+提交范围：[`1.5.0..2.0`](https://github.com/stdware/qwindowkit/compare/1.5.0...2.0)。
 
-提交范围：[`1.5.0..main`](https://github.com/stdware/qwindowkit/compare/1.5.0...main)。
+2.0 以每个窗口一个窗口外框的模型取代窗口代理，要求 Qt 6.9 或更高版本及 C++20。2.0 不再支持 Qt 5 及早于 Windows 10 1809 的 Windows 版本。详见[从 1.x 到 2.0 的迁移指南](./Migration.zh-CN.md)。
 
-### 新功能与行为变化
+### 窗口行为
 
-- 新增 macOS Liquid Glass 效果，支持 regular 和 clear 样式、着色和圆角。(#233)
-- 新增窗口属性 `dwm-border-color`，用于设置 Windows 11 边框颜色。(#226)
-- 新增窗口属性 `no-system-menu`，用于禁用 Windows 原生系统菜单。
-- AppKit 在关闭面板后会重新显示 macOS 系统按钮，现在系统按钮保持隐藏。(#228)
-- 可以通过 `QWK_DISABLE_FLICKER_WORKAROUND` 关闭 Windows 缩放闪烁的规避措施。
-- 可以通过 `QWK_DISABLE_SAFE_AREA_WORKAROUND` 关闭 macOS Widgets 安全区的规避措施。(#255)
-- 在不受支持的 `QDockWidget` 上设置窗口代理时输出警告。
-- `windowAttribute()` 可以从 QML 调用，QML 可以读回自己设置的窗口属性。
-- 命中测试改按 Qt 实际投递鼠标输入的区域判断：Qt Quick 元素按包含祖先在内的完整变换以及 containment mask 判断；控件按自身及所有祖先的矩形与遮罩判断。
-- 命中测试忽略禁用的 hit-test visible 控件、设置了 `Qt::WA_TransparentForMouseEvents` 的控件，以及系统按钮位于标题栏之外的部分。没有标题栏的窗口没有系统按钮，全透明的控件仍然参与命中测试。完整规则见用户手册与 API 参考。
-- 构建不再依赖 qmsetup 子模块。输出目录通过 `QWINDOWKIT_BUILD_DIR` 或各个 `QWINDOWKIT_BUILD_*_DIR` 变量设置，测试通过 `QWINDOWKIT_BUILD_TESTS` 启用。(#257)
-- 所有目标以编译器的最高常规警告等级编译，即 `/W4` 或 `-Wall -Wextra -Wpedantic`，并将警告视为错误。Release 与 MinSizeRel 配置下的动态库与可执行程序启用链接时优化与死代码去除。MSVC 与 clang-cl 以 `/permissive-` 与 `/utf-8` 编译，并在这些配置下另外使用 `/Zc:inline`、`/OPT:ICF` 与 `/OPT:LBR`。
-- 在 Unix 平台上，安装的动态库与可执行程序带有相对于自身位置的 RPATH，即 `$ORIGIN` 或 `@loader_path`，用以找到 `CMAKE_INSTALL_LIBDIR` 中的库。此前安装的 macOS 库不带 RPATH。调用方的 `CMAKE_INSTALL_RPATH` 优先，此前在 Linux 上会被替换。
-- macOS：扩展名为 `.mm` 的源文件以 CMake 的 OBJCXX 语言按 Objective-C++ 编译，构建在 Apple 平台上启用该语言。
-- CI 以 Ninja Multi-Config 生成器构建两个配置。
-- Qt Quick 示例新增 FPS 显示。
-- 公开接口以已安装头文件中的 Doxygen 注释说明，教程、Visual Studio 指南与 FramelessHelper 说明由中英双语的用户手册取代。
-- Qt 6.3 及更高版本：生成并安装供 Qt Creator 和 `qmllint` 使用的 QML 模块元数据 `qmldir` 与 `QWKQuick.qmltypes`。CMake 包设置 `QWindowKit_QML_IMPORT_PATH`，qmake 的 `.pri` 将安装目录加入 `QML_IMPORT_PATH`。
-- CMake 包在查找 Qt 之前报告请求了但未构建的组件，将缺失的可选组件视为未找到，并使用构建时的 Qt 主版本，该版本记录在 `QWindowKit_QT_VERSION_MAJOR` 中。
-- macOS：与 Qt 兜底上下文一致，只有设置了 `Qt::WindowMaximizeButtonHint` 时，双击自定义标题栏才会最大化或还原窗口。
-- 设置未知或越界的系统按钮角色时忽略该调用。`setTitleBar(nullptr)` 移除标题栏。标题栏的每次变化（包括首次设置）都会清除系统按钮和 hit-test visible 控件的注册，并为每个被清除的系统按钮发出 `systemButtonChanged(role, nullptr)`。销毁当前标题栏与移除标题栏效果相同，并以 `nullptr` 发出标题栏变化信号。(#270)
-- 嵌套调用中对同一窗口属性的成功写入优先于外层调用，外层调用返回 false；重建窗口时每个缓存的属性最多回放一次。Windows 特效属性在必需的平台调用失败时返回 false。
+- 原生句柄重建后保留窗口设置。禁用窗口外框时取消待处理的输入并恢复边框。
+- Widgets 和 Quick 提供内置标题栏、自定义命中测试、键盘操作和按钮无障碍名称。Qt Designer 可选装标题栏插件。
+- 系统按钮角色具有默认动作，包括置顶和全屏。
+- Windows 新增边框颜色（#226）、非活动边框颜色和窗口角偏好设置。应用可设置客户端绘制的边框宽度。
+- macOS 26 新增常规和透明两种液态玻璃样式，支持着色与圆角半径（#233）。自定义边框使用 Qt 的扩展客户区和透明标题栏标志。
+- `QWK_DISABLE_FLICKER_WORKAROUND` 和 `QWK_DISABLE_SAFE_AREA_WORKAROUND` 分别控制 Windows 调整大小时的防闪烁处理和 macOS 安全区域调整（#255）。
 
-### 兼容性
+### 构建与分发
 
-- Linux：已安装的头文件 `qwindowkit_linux.h` 由 `qwindowkit_x11.h` 和 `qwindowkit_wayland.h` 取代。Wayland 上下文要求 Qt 6.5 或更高版本，X11 上下文要求 Qt 启用 `xcb` 特性；其他配置使用 Qt 兜底上下文。
-- Windows：`qwindowkit_windows.h` 不再包含 Qt 私有头文件 `qwinregistry_p.h`，也不再提供 `WindowsRegistryKey`。`QWK::Private::readRegistryDword()` 读取 `REG_DWORD` 值，以及不超出 DWORD 范围的 `REG_QWORD` 值。
-- 私有头文件：窗口上下文的钩子 `virtual_hook()` 改为有类型的虚函数，删除 `WindowItemDelegate::window()`，新增 `WindowItemDelegate::containsScenePoint()`，分发器状态移到新安装的私有头文件 `eventdispatch_p.h`。`AbstractWindowContext::windowAttributeChanged()` 不再接收旧值，删除 Windows 10 边框的模拟绘制，`WidgetItemDelegate` 和 `QuickItemDelegate` 会保存被替换的光标。新增私有头文件 `screenrectcallback_p.h`、`styleagentregistry_p.h`、`quicksystembuttonarea_p.h` 和 `qmltypes_p.h`。继承私有类的代码需要相应调整。
-- 首次调用 `setTitleBar()` 会清除在此之前的注册，而 1.5.0 会保留这些注册。应用需在设置标题栏之后注册系统按钮和 hit-test visible 控件。(#270)
-- 私有头文件：`WindowAgentBasePrivate` 声明了纯虚函数 `notifyTitleBarReplaced()` 和 `notifyTitleBarDestroyed()`，因此成为抽象类；新增 `AbstractWindowContext::removeTitleBar()`。(#270)
-- CMake：`find_package(QWindowKit)` 不再在使用方的作用域中设置 `QT_VERSION_MAJOR`，使用方改为读取 `QWindowKit_QT_VERSION_MAJOR`。
-- Qt Quick：在 Qt 6.3 及更高版本中，生成的注册代码在加载库时注册 `QWindowKit` QML 模块。静态构建仍需调用 `QWK::registerTypes()`，该函数引用生成的注册代码。
-- `WindowAgentBase::SystemButton` 的底层类型固定为 `int`，源码兼容。
+- CMake 不再依赖 qmsetup（#257）。安装目标要求匹配的 Qt 次版本，仅公开公共头文件。
+- 原生 qmake 工程与安装的 Qt 模块取代手动引入 `.pri` 文件的方式。MSBuild 支持生成 Visual Studio 解决方案并按配置导入属性。
+- 新增 xmake 和 Meson 构建入口、CPack 归档与本地 vcpkg overlay。
+- Quick 安装内容包含 QML 工具元数据。静态库使用方可通过集成文件引入资源初始化代码。
+- API 参考包含已启用模块及中英文文档。混合语言构建使用 C++ 目标设置生成文档。
 
 ### 问题修复
 
-- Windows：安装自定义边框时保留客户区几何尺寸，防止窗口漂移，更新标题或图标时保持窗口可见。(#243)
-- Windows：自定义边框只应用于受管理窗口的 `WM_NCCALCSIZE`，并在嵌套消息中保留窗口上下文。(#258, #265)
-- Windows：转发标题栏点击时保留鼠标左键状态，并保留排队的标题栏按钮状态切换。(#259, #267)
-- Windows：修复顶部边框重叠，Qt Quick 的 Windows 10 边框元素随窗口代理一起销毁。Qt Quick 边框由场景图节点绘制，原生边框在渲染线程上绘制，不访问窗口上下文。(#229, #252)
-- Windows：重建原生窗口时保留显式设置的 `extra-margins` 和 `dark-mode` 属性，Windows 10 边框随激活状态调整的边距不再改写缓存的属性。
-- Windows：报告特效属性的失败，特效无法应用时恢复之前的边框边距，并保留嵌套更新设置的较新材质。
-- Windows：宽度或高度固定的窗口，其标题栏仍可拖动。
-- Windows：为每个窗口保留其前一个窗口过程，将 `WM_NCDESTROY` 交给原窗口过程链，并在窗口或上下文销毁后停止系统菜单和原生句柄的回调。
-- Windows：修正强调色。
-- 生命周期：回调在事件分发过程中或窗口过程中销毁窗口、窗口代理或事件分发器时不再崩溃；事件过滤器在分发过程中重新注册自身时，不再被反复调用。
-- macOS：修复无效的窗口代理访问，处理不可用的系统按钮，在代理清理前保留原生视图，并防止系统按钮区域销毁后崩溃。(#234, #242, #255)
-- macOS：原生布局后保留自定义的系统按钮位置，并防止安全区边距使控件内容偏移。(#131, #166, #255)
-- macOS：恢复窗口菜单中的“填充”和“居中”操作。(#235)
-- macOS：Qt Quick 系统按钮区域跟随所有祖先元素的变换以及窗口的变化，原生按钮按变换后的区域放置，并停止使用已被替换或其窗口已销毁的区域回调。
-- macOS：删除只做转发的 Cocoa 方法替换。
-- macOS 与 Windows：接收者创建或销毁 StyleAgent 时，StyleAgent 通知保持安全；接收者触发嵌套通知时，传递最新的主题和强调色。
-- Linux：修复 X11 系统菜单抓取指针导致界面卡死的问题，检查缺失的原生资源，并修正 Wayland 菜单坐标、API 可用性检查和原生调用签名。(#213)
-- Qt 兜底上下文：宽度或高度固定的窗口按轴分别计算缩放边缘；不再显示缩放光标时，完整恢复应用设置的光标。
-- 手动移动窗口时，标题栏上被抓住的点保持在可用的屏幕区域内，多显示器配置下的负坐标同样保留。
-- 构建与安装：修复 Windows 7 构建和使用新版 Apple Clang 的 macOS ARM64 下游构建，保留父项目设置的输出目录，并在禁用 StyleAgent 时不安装其头文件。(#250)
-- 构建与安装：MSBuild 属性表中的静态导入宏传给编译器，静态构建的 qmake 文件加入 Windows 系统库，并且只安装当前配置中各模块的 qmake 文件。
-- Qt Quick：修复 FPS 采样，以及禁用 StyleAgent 时的构建。
-- 示例：保留 Linux 上的自定义标题栏，修正 QML 窗口和效果配置，并在注册标题栏和系统按钮之前设置 QML 窗口代理。(#239)
-
-其他重构和优化，包括依赖、文档、测试和 CI 更新。
+- 修复关闭 `Drawer` 后空覆盖层导致 Quick 标题栏命中测试和按钮激活失效的问题。
+- 将 Widgets 最大化和全屏按钮的无障碍角色修正为命令按钮，支持回车键激活，并消除拒绝置顶操作时按钮选中状态的短暂变化。
+- 修复使用键盘导航 Windows 系统菜单时两个菜单项同时高亮的问题。
+- 在 Windows 11 上关闭系统菜单的弹出动画，修复菜单内容空白的问题。
+- 在 Windows 11 上关闭系统边框时，修复自绘细边框被遮挡及圆角处断线的问题。
+- Qt Quick 窗口标题中含有标记时，仍按纯文本显示。
+- 原生后端仅用于匹配的平台插件，避免在离屏平台上访问无效的原生句柄。
+- Windows：安装自定义边框时保持客户区几何，防止窗口漂移，并在更新标题或图标时保持可见性。(#243)
+- Windows：只对受管理窗口的 `WM_NCCALCSIZE` 应用自定义边框，并在嵌套消息中保持后端。(#258, #265)
+- Windows：转发标题区域点击时保持左键状态，并保持排队的标题按钮状态转换。(#259, #267)
+- Windows：修复上边框重叠，并在窗口外框销毁时一并销毁 Qt Quick 的 Windows 10 边框元素。Qt Quick 边框由场景图节点绘制，原生边框在渲染线程上绘制，不访问后端。(#229, #252)
+- Windows：特效无法应用时恢复之前的边框边距。
+- Windows：宽度或高度固定的窗口仍可拖动标题区域。
+- Windows：保留每个窗口的前一个窗口过程，把 `WM_NCDESTROY` 交给原始的窗口过程链，并在窗口或后端销毁后停止系统菜单和原生句柄的回调。
+- 生命周期：回调在事件分发期间或窗口过程中销毁窗口、窗口外框或事件分发器时不再崩溃；事件过滤器在分发期间重新安装自身时不再被重复调用。
+- macOS：修复对窗口代理的无效访问，处理不可用的系统按钮，在代理清理之前保留原生视图，并防止原生按钮区域销毁后的崩溃。(#234, #242, #255)
+- macOS 原生布局更新及面板关闭后保留按钮位置和可见性。修复安全区域边距导致控件内容偏移的问题。（#131、#166、#228、#255）
+- macOS：恢复窗口菜单的“填充”和“居中”操作。(#235)
+- macOS：经过所有祖先的变换并跨窗口变化跟踪 Qt Quick 的原生按钮区域。
+- 修正系统菜单请求使用的 X11 根窗口坐标和 Wayland 表面坐标。释放 X11 指针抓取并处理原生资源不可用的情况。（#213）
+- Qt 后端：对宽度或高度固定的窗口按轴计算调整大小的边缘，并在不再显示调整大小光标时恢复应用程序设置的完整光标。
+- 模拟缩放（macOS 以及不支持系统缩放的窗口管理器使用）使被拖动的边停在窗口的最小与最大尺寸处，相对的边保持不动。
+- 手动移动窗口时，标题栏的抓取点保持在可用的屏幕区域内，包括多显示器下的负坐标。
+- 构建与安装：修复使用较新 Apple Clang 的 macOS ARM64 使用方，并保留父项目的输出目录设置。(#250)
+- 构建与安装：把 MSBuild 属性表的静态导入宏传给编译器，在静态构建的 qmake 文件中加入 Windows 系统库，并只安装当前配置中各模块的 qmake 文件。
+- 将 Quick 静态资源目标文件纳入安装依赖，解析 Qt 私有依赖时保留应用的警告设置。
+- 避免在受支持的 Apple 链接器上重复列出静态库。
+- 示例：保留 Linux 上的自定义标题栏，并修正 QML 窗口和特效的配置。(#239)
 
 ## 1.5.0 — 2026-01-18
 
@@ -96,8 +80,6 @@
 - 修复 Qt 6.10.1 及更高版本、Qt 6.11、Linux Qt 5，以及 Windows 下定义 `WIN32_LEAN_AND_MEAN` 时的构建问题。
 - 修复 CMake 变量处理，并避免作为子项目构建时覆盖父项目设置。
 
-其他重构和优化，包括依赖和文档更新。
-
 ## 1.4.0 — 2025-05-23
 
 提交范围：[`1.3.2..1.4.0`](https://github.com/stdware/qwindowkit/compare/1.3.2...1.4.0)。
@@ -116,8 +98,6 @@
 - 修复 Qt Quick 潜在崩溃和窗口重新打开异常。 (#179)
 - 修复旧 Windows SDK 兼容性和缺失的 Windows API 声明。
 - 将 Windows 示例构建为 GUI 应用程序。
-
-其他重构和优化，包括依赖和文档更新。
 
 ## 1.3.2 — 2025-02-09
 
@@ -147,8 +127,6 @@
 - 阻止使用存在严重上游 Windows 窗口问题的 Qt 6.6.0 和 6.6.1 构建。
 - 修复编译和 qmake 集成问题、QML 示例行为，以及 Widgets 示例中视觉效果选择不互斥的问题。 (#137)
 
-其他重构和优化，包括依赖和文档更新。
-
 ## 1.2 — 2024-09-10
 
 提交范围：[`1.1..1.2`](https://github.com/stdware/qwindowkit/compare/1.1...1.2)。
@@ -168,8 +146,6 @@
 - 修复已安装 CMake 包的依赖查找、qmake 静态导入宏和 MSBuild 集成。 (#81)
 - 修复示例窗口行为及系统菜单事件处理。
 
-其他重构和优化，包括依赖和文档更新。
-
 ## 1.1 — 2024-04-30
 
 提交范围：[`1.0.1..1.1`](https://github.com/stdware/qwindowkit/compare/1.0.1...1.1)。
@@ -187,8 +163,6 @@
 - 改进 Windows 10 顶部边框处理，并兼容 Qt 6.6.1 的无边框窗口行为。 (#23)
 - 正确调用动态解析的 Windows API，修复旧系统兼容性问题。
 - 修复 CMake 包配置、MSBuild 集成，以及禁用 StyleAgent 时的构建问题。
-
-其他重构和优化，包括依赖和文档更新。
 
 ## 1.0.1 — 2024-01-01
 
@@ -208,5 +182,3 @@
 - 修复初始实现中的 Windows 标题栏拖动、悬停、命中测试、最大化、可见性、阴影和顶部边框问题，包括 Windows 7 窗口异常。 (#9)
 - 修复 macOS 窗口和模糊视图行为，以及 Qt Quick 集成问题。
 - 修复 Qt 5 编译问题，并确认 Qt 5.12.8 兼容性。
-
-其他重构和优化。

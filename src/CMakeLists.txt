@@ -60,6 +60,8 @@ if(QWINDOWKIT_BUILD_DOCUMENTATIONS)
             ${QWINDOWKIT_ENABLED_SUBDIRECTORIES}
             ../docs/UserManual.md
             ../docs/UserManual.zh-CN.md
+            ../docs/Migration.md
+            ../docs/Migration.zh-CN.md
             ../CHANGELOG.md
             ../docs/CHANGELOG.zh-CN.md
         TARGETS ${_doc_targets}

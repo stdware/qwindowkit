@@ -5,17 +5,17 @@
 
 **Language:** English | [简体中文](./docs/AGENTS.zh-CN.md)
 
-This document lists the rules for working in this repository. Detailed conventions, the project structure, design rationale, and known issues are in [docs/Development.md](./docs/Development.md).
+This file defines repository-wide collaboration, review and writing rules. The [development guide](./docs/Development.md) defines implementation conventions.
 
-## Project Overview
+## Platform changes
 
-QWindowKit replaces the system title bar with a title bar drawn by the application, while preserving system behaviors such as window moving, resizing, the system menu, and Snap Layout on Windows. The directory structure and the window context of each platform are described in "Project Structure" of Development.md.
+Before changing a backend, compare the affected behavior with the other native backends and the Qt fallback in `qtbackend.cpp`. Preserve intentional platform differences.
 
-- **Before changing the behavior of one window context, check whether the implementations for the other platforms require the same change, and whether the fallback implementation `qtwindowcontext.cpp` becomes inconsistent with them.**
+## Documentation ownership
 
-## Document Locations
+Each subject has one normative source. Link to that source for requirements and exceptions. Examples illustrate usage. Release notes describe changes relative to a named release. Neither replaces the current contract.
 
-| Content | Location |
+| Subject | Authoritative source |
 |---|---|
 | Collaboration rules | `AGENTS.md`, `docs/AGENTS.<lang>.md` |
 | Detailed conventions, project structure, design rationale, known issues | `docs/Development[.<lang>].md` |
@@ -23,13 +23,15 @@ QWindowKit replaces the system title bar with a title bar drawn by the applicati
 | To-do items, known unverified issues, untested content and the reasons | `docs/TODO.md` |
 | Project overview and links to the other documents | `README.md`, `docs/README.<lang>.md` |
 | User manual: building, integration, usage, platform behavior, troubleshooting | `docs/UserManual[.<lang>].md` |
+| Migration from 1.x to 2.0 | [Migration guide](./docs/Migration.md), `docs/Migration.<lang>.md` |
 | Release notes | `CHANGELOG.md`, `docs/CHANGELOG.<lang>.md` |
-| Reference documentation of the public interface | Doxygen comments in the public headers, published by the documentation CI to <https://stdware.github.io/qwindowkit> |
-| Procedures and contracts of individual test suites | `README.md` and the named documents in the directory of each suite under `tests/` |
+| C++ API contracts | Doxygen comments in the public headers of `src/core`, `src/widgets` and `src/quick` |
+| QML controls and attached interface | Qt Quick section of the user manual, with shared window semantics defined by the C++ API |
+| Test execution and acceptance criteria | [Test guide](./tests/README.md) and the linked suite specifications |
 
-`<lang>` is a language tag such as `zh-CN`, and `[.<lang>]` denotes an optional suffix. A document without a language tag is the English version.
+The English file without a language suffix is the source for each translation. Update all language versions in the same commit. Use a language tag such as `zh-CN` for `<lang>`. Verify paths, examples, defaults and identifiers against the corresponding implementation. Keep configuration values in their defining files and link to them when the exact values are unnecessary.
 
-`.cache/` is gitignored as a whole. Notes in `.cache/claude/` are written in the language of the conversation with the user, and their titles carry the date. **Record future work in `docs/TODO.md` or in a note in `.cache/claude/`, not only in the conversation.** **If a document exists in several languages, update all language versions together.**
+Record outstanding work in `docs/TODO.md` or a dated note under the ignored `.cache/claude/` directory. Use the conversation language and include the date in the note title. Keep investigation logs, handovers and intermediate results out of permanent documentation.
 
 ## Code Conventions
 
@@ -48,9 +50,9 @@ The following rules apply to every change:
 
 - **Run clang-format only on changed files.** Do not format by hand, and do not apply `sed -i` to a whole directory.
 - **Check the line endings with `grep -qU $'\r'` before changing a file**, and change CRLF files with an editing tool instead of `sed -i`.
-- **Private headers are installed.** A change to a private header affects consumers.
+- **Private headers are not installed, but exported private classes are shared between the modules.** A change to a private header affects the other modules and the tests.
 - **After a change to the build system, compare the install tree file by file.** A successful build alone is not sufficient.
-- **Before confirming that tests pass, confirm that the build exit code is 0.** After testing a behavior, restore the defect and confirm that the test fails.
+- **Before reporting a new test result, confirm that the corresponding build exited with code 0.** Check a new or materially changed regression assertion against a known failure once.
 
 ## Writing Style
 
@@ -93,15 +95,14 @@ This section applies to comments, documents, READMEs, diagnostic messages, and c
 - **Commit messages carry no AI attribution**: no `Co-authored-by` trailer in any letter case that names an AI or a tool, such as `Co-authored-by: Cursor <cursoragent@cursor.com>` or `Co-Authored-By: Claude <noreply@anthropic.com>` with or without a model name after `Claude`, and no `Generated with` line such as `Generated with [Claude Code](...)`. Tools can append such a trailer automatically, therefore check the full message with `git log -1 --format=%B` after every commit and remove the trailer before pushing.
 - **One line only**, in the format `<type>(<scope>): <description>` with an optional scope, for example `fix(win32): preserve left-button state when forwarding caption clicks` and `ci: check out submodules recursively`. Types are `feat`, `fix`, `refactor`, `style`, `docs`, `build`, `ci`, `test`, and `chore`. The scope is a platform or module, such as `win32`, `macOS`, `linux`, `core`, `widgets`, `quick`, or `example`. The description is an English imperative starting with a lowercase letter, in American spelling, without a body. Design rationale belongs in code comments and `docs/`, not in long commit messages.
 - **One commit does one thing.** If one file contains two sets of changes, take the old content with `git show HEAD:<path>`, apply only one set of changes, commit, and then restore the full version. Do not stage the whole file to avoid the split.
-- Every commit must build and pass the tests on its own, including intermediate states produced by a split.
+- Every commit must remain independently buildable and pass its applicable tests, including intermediate states produced by a split. A split alone does not require another full run.
 - **Do not commit without authorization, and do not push.** Leave the working tree after a change and commit only after the author agrees.
 
 ## Judgment and Communication
 
-- **Measure before concluding.** Conclusions must come from the compiler or from a real build and test run, not from memory. A mistake found through measurement is acceptable. Only a conclusion drawn without measurement is subject to correction.
+- **Reuse reliable evidence.** Cite recorded compiler, build, installation or runtime results if the relevant code, dependencies, toolchain, platform and configuration still match. Distinguish previous results from new measurements. Recheck only affected behavior, missing coverage or conflicting evidence. Reserve local full runs for changes with broad or uncertain impact or an explicit request. CI coverage is unchanged.
 - **Verify before asserting.** A documented public API does not guarantee that the API works in the intended way.
-- **A probe can be wrong as well.** If a result looks abnormal, suspect the probe first.
-- A challenge from the user is usually correct. **Verify again instead of defending.**
-- If a mistake is found, correct it directly, write the conclusion back to the corresponding entry in `docs/TODO.md` or in a `.cache/claude/` note, and state the error in the original judgment.
+- For unexpected or disputed results, check the probe, its assumptions and the scope of the evidence before repeating a measurement.
+- Correct mistakes directly and identify the error in the original judgment. Keep only open issues and outstanding checks in `docs/TODO.md`. After verification, remove the completed item and its supporting text without adding a result summary. If verification is partial, retain only the outstanding scope and its prerequisites.
 - If uncertain, state the uncertainty explicitly instead of filling the gap with speculation.
-- **Only the implementation for the platform of the current machine is compiled.** The author develops on Windows (MSVC) and macOS (Apple Clang). The Linux implementations are compiled on neither. Changes to implementations for other platforms can only be confirmed by reading. A report of successful verification must state which platforms remain unverified.
+- State the platforms and configurations covered by a result. Distinguish compilation, runtime checks and static review. Identify all affected platforms without applicable evidence.

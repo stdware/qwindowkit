@@ -1,60 +1,78 @@
 <!-- Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware) -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# QWindowKit
+<h1 align="center">
+  <img src="./docs/images/qwindowkit.svg" alt="" width="120" height="108"><br>
+  QWindowKit
+</h1>
 
-**Language:** English | [简体中文](./docs/README.zh-CN.md)
+<p align="center">
+  <strong>Custom title bars for Qt Widgets &amp; Qt Quick</strong><br>
+  Native behavior on Windows, macOS and Linux
+</p>
 
-QWindowKit is a cross-platform window customization framework for Qt Widgets and Qt Quick. It replaces the system title bar of a window with a title bar of the application and keeps the system behaviors that depend on the title bar: moving, resizing, the system menu, maximizing on a double click, and the Snap Layout of Windows 11.
+<p align="center">
+  <a href="./docs/UserManual.md">Guide</a> ·
+  <a href="./docs/Migration.md">Migration from 1.x</a> ·
+  <a href="https://stdware.github.io/qwindowkit">API</a> ·
+  <a href="./examples">Examples</a> ·
+  <a href="./CHANGELOG.md">Changelog</a> ·
+  <a href="./docs/README.zh-CN.md" lang="zh-CN" title="简体中文">中文</a>
+</p>
 
-## Features
+QWindowKit adds application-defined title bars to Qt windows. Use the built-in title bar with a menu or tabs, or assign roles to controls in a custom layout. Window movement, resizing, system menus and visual effects depend on the active platform backend.
 
-- Custom title bars for Qt Widgets and Qt Quick, with clickable controls inside the title bar.
-- Windows 10 and Windows 11 with the system borders and shadow, the Snap Layout, Mica, Mica Alt, acrylic and blur.
-- macOS with the native window buttons, vibrancy and the Liquid Glass effects of macOS 26.
-- Linux with the X11 and Wayland window managers, including their system menus.
-- CMake package, qmake integration files and an MSBuild property sheet.
+<table align="center">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./docs/images/win11.png"><img src="./docs/images/win11.png" alt="QWindowKit on Windows 11" width="100%"></a><br>
+      <strong>Windows 11</strong><br>
+      Snap Layouts, Mica and Mica Alt
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./docs/images/win10.png"><img src="./docs/images/win10.png" alt="QWindowKit on Windows 10" width="92%"></a><br>
+      <strong>Windows 10</strong><br>
+      Borders, shadows, acrylic and blur
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./docs/images/mac.png"><img src="./docs/images/mac.png" alt="QWindowKit on macOS" width="100%"></a><br>
+      <strong>macOS</strong><br>
+      Native buttons, blur and Liquid Glass (macOS 26)
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./docs/images/linux.png"><img src="./docs/images/linux.png" alt="QWindowKit on Linux" width="100%"></a><br>
+      <strong>Linux</strong><br>
+      X11 and Wayland window menus
+    </td>
+  </tr>
+</table>
 
-## Screenshots
+## Getting started
 
-| Windows 11 | Windows 10 |
-|:--:|:--:|
-| ![Windows 11](./docs/images/win11.png) | ![Windows 10](./docs/images/win10.png) |
-| **macOS** | **Linux** |
-| ![macOS](./docs/images/mac.png) | ![Linux](./docs/images/linux.png) |
+[Requirements](./docs/UserManual.md#requirements) · [Build and installation](./docs/UserManual.md#building-and-installing) · [Application integration](./docs/UserManual.md#integration-into-an-application)
 
-## Example
+| Application | Starting point | Example |
+|---|---|---|
+| Qt Widgets | [Attach `WidgetChrome` and embed a menu bar](./docs/UserManual.md#qt-widgets) | [Main window](./examples/mainwindow) |
+| Qt Quick | [Import QWindowKit and use `TitleBar`](./docs/UserManual.md#qt-quick) | [QML application](./examples/qml) |
+| Plain `QWindow` | [Define a hit test with `WindowChrome`](./docs/UserManual.md#hit-test-function) | [C++ reference](https://stdware.github.io/qwindowkit) |
 
-```cpp
-auto agent = new QWK::WidgetWindowAgent(window);
-agent->setup(window);
-agent->setTitleBar(titleBar);
-agent->setSystemButton(QWK::WindowAgentBase::Maximize, maximizeButton);
-agent->setHitTestVisible(menuBar);
-```
+The [CMake guide](./docs/UserManual.md#cmake) covers embedded sources and installed packages. Other entry points include [qmake](./QWindowKit.pro), [MSBuild](./QWindowKit.proj), [xmake](./xmake.lua) and [Meson](./meson.build). For distribution, see [CPack](./docs/UserManual.md#cpack-archives) and the [vcpkg overlay](./docs/UserManual.md#vcpkg-overlay).
 
-The [user manual](./docs/UserManual.md) explains the complete setup for Qt Widgets and Qt Quick.
+## Community and development
 
-## Documentation
+[Development guide](./docs/Development.md) · [Test guide](./tests/README.md) · [Contribution rules](./AGENTS.md) · [Open checks](./docs/TODO.md)
 
-| Document | Content |
-|---|---|
-| [User manual](./docs/UserManual.md) \| [用户手册](./docs/UserManual.zh-CN.md) | Building, integration, usage, platform behavior and troubleshooting |
-| [API reference](https://stdware.github.io/qwindowkit) | Classes, functions and window attributes |
-| [Changelog](./CHANGELOG.md) \| [更新日志](./docs/CHANGELOG.zh-CN.md) | Changes of each release |
-| [Development notes](https://github.com/stdware/qwindowkit/blob/main/docs/Development.md) | Conventions and design of the project, for contributors |
-
-## Community
-
-- Discord: <https://discord.gg/grrM4Tmesy>
-- QQ group for Chinese users: 876419693
+[Discord](https://discord.gg/grrM4Tmesy) · Chinese QQ group `876419693`
 
 ## Acknowledgements
 
-QWindowKit continues the design and part of the code of [FramelessHelper](https://github.com/wangwenx190/framelesshelper) by wangwenx190, whose license is kept in [LICENSES/FramelessHelper-MIT.txt](https://github.com/stdware/qwindowkit/blob/main/LICENSES/FramelessHelper-MIT.txt).
+QWindowKit builds on the design and part of the code of [FramelessHelper](https://github.com/wangwenx190/framelesshelper) by wangwenx190. The original [MIT license](./LICENSES/FramelessHelper-MIT.txt) is included in this repository.
 
 Thanks to [Maplespe](https://github.com/Maplespe) and [zhiyiYo](https://github.com/zhiyiYo).
 
 ## License
 
-QWindowKit is licensed under the [Apache License 2.0](https://github.com/stdware/qwindowkit/blob/main/LICENSE).
+QWindowKit is licensed under the [Apache License 2.0](./LICENSE).
