@@ -16,8 +16,12 @@ set(QWK_QT_MODULES)
 set(QWK_PRIVATE_QT_MODULES)
 # Resolve each base before its dependents. Private Qt headers do not propagate through
 # a public link to another QWindowKit library.
+set(_targets ${QWK_ENABLED_MODULES})
+if(QWINDOWKIT_BUILD_DESIGNER_PLUGIN)
+    list(APPEND _targets Designer)
+endif()
 set(_resolved)
-foreach(_module IN LISTS QWK_ENABLED_MODULES)
+foreach(_module IN LISTS _targets)
     string(JSON _base GET "${QWK_MANIFEST}" "${_module}" base)
     if(_base AND NOT _base IN_LIST _resolved)
         message(FATAL_ERROR "QWindowKit module ${_module} requires ${_base}")

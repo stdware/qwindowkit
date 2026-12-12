@@ -188,6 +188,16 @@
             "WindowButton.qml"
         ]
     },
+    "Designer": {
+        "base": "Widgets",
+        "qt": [
+            "UiPlugin"
+        ],
+        "sources": [
+            "titlebarplugin.h",
+            "titlebarplugin.cpp"
+        ]
+    },
     "MainWindow": {
         "sources": [
             "clockwidget.h",

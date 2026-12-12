@@ -33,6 +33,8 @@ option(QWINDOWKIT_BUILD_TESTS "Build test cases" OFF)
 option(QWINDOWKIT_BUILD_DOCUMENTATIONS "Build the Doxygen reference documentation" OFF)
 option(QWINDOWKIT_INSTALL "Install library" ON)
 
+option(QWINDOWKIT_BUILD_DESIGNER_PLUGIN "Build Qt Designer plugin" OFF)
+
 # The user manual describes the platform behavior of the build options.
 include(cmake/ConfigureFeatures.cmake)
 qwk_configure_features(QWK_FEATURES)

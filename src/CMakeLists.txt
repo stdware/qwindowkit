@@ -13,6 +13,10 @@ foreach(_module IN LISTS QWK_ENABLED_MODULES)
     list(APPEND QWINDOWKIT_ENABLED_SUBDIRECTORIES "${_directory}")
 endforeach()
 
+if(QWINDOWKIT_BUILD_DESIGNER_PLUGIN)
+    add_subdirectory(designer)
+endif()
+
 # ----------------------------------
 # Configurations
 # ----------------------------------

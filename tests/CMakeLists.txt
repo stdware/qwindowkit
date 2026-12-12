@@ -43,6 +43,10 @@ if(QWINDOWKIT_BUILD_QUICK AND QWINDOWKIT_INSTALL)
     add_subdirectory(qmltypes)
 endif()
 
+if(QWINDOWKIT_BUILD_DESIGNER_PLUGIN)
+    add_subdirectory(designer)
+endif()
+
 if(WIN32 AND QWINDOWKIT_BUILD_WIDGETS)
     add_subdirectory(widgetborder)
 endif()
