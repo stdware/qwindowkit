@@ -6,16 +6,12 @@
 
 /**
  * @file qwkglobal.h
- * @brief Export macro of QWKCore and the type aliases and macros shared by the public headers.
+ * @brief Export macro of QWKCore and the macros shared by the public headers.
  */
 
-#ifndef QWKGLOBAL_H
-#define QWKGLOBAL_H
+#pragma once
 
-#include <functional>
-
-#include <QtCore/QEvent>
-#include <QtGui/QtEvents>
+#include <QtCore/QtGlobal>
 
 /**
  * @def QWK_CORE_EXPORT
@@ -38,23 +34,6 @@
 #  endif
 #endif
 
-#if (QT_VERSION >= QT_VERSION_CHECK(6, 0, 0))
-/**
- * @brief Type of the result parameter of @c QWidget::nativeEvent() and
- *        @c QWindow::nativeEvent(): @c qintptr in Qt 6 and @c long in Qt 5.
- */
-using QT_NATIVE_EVENT_RESULT_TYPE = qintptr;
-
-/**
- * @brief Type of the event passed to @c enterEvent(): @c QEnterEvent in Qt 6 and @c QEvent in
- *        Qt 5.
- */
-using QT_ENTER_EVENT_TYPE = QEnterEvent;
-#else
-using QT_NATIVE_EVENT_RESULT_TYPE = long;
-using QT_ENTER_EVENT_TYPE = QEvent;
-#endif
-
 /**
  * @def QWINDOWKIT_CONFIG(feature)
  * @brief Evaluates to whether the compile-time switch @c QWINDOWKIT_<feature> of the build is
@@ -65,10 +44,11 @@ using QT_ENTER_EVENT_TYPE = QEvent;
  * a compile error instead of evaluating to false.
  *
  * @code
+ * #include <QWKCore/qwkglobal.h>
  * #include <QWKCore/qwkconfig.h>
  *
  * #if QWINDOWKIT_CONFIG(ENABLE_WINDOWS_SYSTEM_BORDERS)
- * // The native Windows 10 top border is drawn by the system.
+ * // QWindowKit supplies the missing top border on Windows 10.
  * #endif
  * @endcode
  */
@@ -77,39 +57,6 @@ using QT_ENTER_EVENT_TYPE = QEvent;
 #endif
 
 /**
- * @def QWINDOWKIT_PRINTF_FORMAT(fmtpos, attrpos)
- * @brief Marks a function as taking a @c printf format string, so that GCC and Clang check the
- *        arguments.
- *
- * @param fmtpos The 1-based position of the format string parameter.
- * @param attrpos The 1-based position of the first variadic argument.
- *
- * The macro expands to nothing for other compilers.
- */
-#if defined(__GNUC__) || defined(__clang__)
-#  define QWINDOWKIT_PRINTF_FORMAT(fmtpos, attrpos)                                                \
-      __attribute__((__format__(__printf__, fmtpos, attrpos)))
-#else
-#  define QWINDOWKIT_PRINTF_FORMAT(fmtpos, attrpos)
-#endif
-
-/**
  * @namespace QWK
  * @brief Namespace of all classes and functions of QWindowKit.
  */
-namespace QWK {
-
-    /**
-     * @brief Function that maps a size to a rectangle.
-     *
-     * The macOS system button area functions of @c WidgetWindowAgent and @c QuickWindowAgent take
-     * a callback of this type. The argument is the width of the window content and the height of
-     * the native title bar, in device-independent pixels. The result is the rectangle in window
-     * coordinates in which the native system buttons are centered. An empty rectangle keeps the
-     * native layout of the buttons.
-     */
-    using ScreenRectCallback = std::function<QRect(const QSize &)>;
-
-}
-
-#endif // QWKGLOBAL_H

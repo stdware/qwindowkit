@@ -1,0 +1,42 @@
+# Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+# SPDX-License-Identifier: Apache-2.0
+
+# Use the installed linker file names, including custom postfixes, for the active configuration.
+qwk_dir = $$clean_path($$PWD/../..)
+isEmpty(QWK_CONFIGURATION) {
+    CONFIG(debug, debug|release): QWK_CONFIGURATION = debug
+    else: QWK_CONFIGURATION = release
+}
+qwk_file = $$qwk_dir/qwk-$$lower($$QWK_CONFIGURATION).ini
+!exists($$qwk_file): error("QWindowKit configuration not installed: $$qwk_file")
+QMAKE_INTERNAL_INCLUDED_FILES += $$qwk_file
+qwk_lines = $$cat($$qwk_file, lines)
+for(line, qwk_lines) {
+    key = $$section(line, =, 0, 0)
+    qwk.$${key} = $$section(line, =, 1, -1)
+}
+!equals(qwk.qt, $${QT_MAJOR_VERSION}.$${QT_MINOR_VERSION}): error("QWindowKit requires Qt $${qwk.qt}.x.")
+qwk_prefix = $$clean_path($$qwk_dir/$$qwk.prefix)
+# NMake skipped the batch inference rule for a quoted initialization source directory.
+msvc:contains(qwk_dir, ".* .*"): CONFIG += no_batch
+INCLUDEPATH *= $$quote($$qwk_prefix/$$qwk.include)
+qwk_modules = QWKCore
+contains(QT, qwkwidgets): qwk_modules = QWKWidgets $$qwk_modules
+contains(QT, qwkquick) {
+    qwk_modules = QWKQuick $$qwk_modules
+    QML_IMPORT_PATH *= $$quote($$qwk_prefix/qml)
+}
+qwk_libs =
+for(module, qwk_modules) {
+    library = $$eval(qwk.$${module})
+    isEmpty(library): error("$$module is unavailable in $$qwk_file")
+    qwk_libs += $$quote($$qwk_prefix/$$qwk.lib/$$library)
+    DEFINES *= $$eval(qwk.$${module}.define)
+    files = $$split(qwk.$${module}.sources, ;)
+    for(file, files): SOURCES *= $$quote($$qwk_dir/$$qwk.init/$$file)
+}
+qwk_system = $$split(qwk.system, ;)
+for(lib, qwk_system): qwk_libs += -l$$lib
+qwk_frameworks = $$split(qwk.frameworks, ;)
+for(framework, qwk_frameworks): qwk_libs += -framework $$framework
+LIBS = $$qwk_libs $$LIBS

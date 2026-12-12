@@ -5,14 +5,9 @@
 
 set(QWindowKit_FOUND TRUE)
 unset(QWindowKit_NOT_FOUND_MESSAGE)
-set(QWindowKit_AVAILABLE_COMPONENTS Core)
-set(QWindowKit_Core_FOUND TRUE)
-set(QWindowKit_Widgets_FOUND "@QWINDOWKIT_BUILD_WIDGETS@")
-set(QWindowKit_Quick_FOUND "@QWINDOWKIT_BUILD_QUICK@")
-foreach(_qwk_component Widgets Quick)
-    if(QWindowKit_${_qwk_component}_FOUND)
-        list(APPEND QWindowKit_AVAILABLE_COMPONENTS "${_qwk_component}")
-    endif()
+set(QWindowKit_AVAILABLE_COMPONENTS "@QWK_ENABLED_MODULES@")
+foreach(_qwk_component IN LISTS QWindowKit_AVAILABLE_COMPONENTS)
+    set(QWindowKit_${_qwk_component}_FOUND TRUE)
 endforeach()
 
 # Reject missing QWindowKit components before looking for their Qt dependencies.
@@ -37,64 +32,77 @@ endif()
 unset(_qwk_missing_components)
 
 # Resolve before find_dependency(), which can change PACKAGE_PREFIX_DIR on older CMake.
-if("@QWINDOWKIT_HAS_QML_MODULE@")
+if("Quick" IN_LIST QWindowKit_AVAILABLE_COMPONENTS)
     set_and_check(QWindowKit_QML_IMPORT_PATH "${PACKAGE_PREFIX_DIR}/qml")
 endif()
 
 include(CMakeFindDependencyMacro)
 
-# The exported targets name the Qt major used to build this package. Do not
-# reselect it from the consumer's search order or ambient QT_VERSION_MAJOR.
-set(QWindowKit_QT_VERSION_MAJOR @QT_VERSION_MAJOR@)
-find_dependency(Qt@QT_VERSION_MAJOR@ COMPONENTS Core Gui)
-
-# Static archives expose their private Qt link dependencies to consumers. Recent
-# Qt 6 releases put these targets in separate packages instead of loading them
-# with the public components.
-if("@QWINDOWKIT_BUILD_STATIC@" AND @QT_VERSION_MAJOR@ EQUAL 6)
-    foreach(_module Core Gui)
+@QWK_COMPONENT_DEPENDENCIES@
+# Limit the warning setting to private lookups. Only static exports reference private targets.
+function(_qwk_find_private _component _required)
+    set(QT_NO_PRIVATE_MODULE_WARNING ON)
+    set(_args)
+    if(QWindowKit_FIND_QUIETLY OR NOT _required)
+        list(APPEND _args QUIET)
+    endif()
+    if(_required AND QWindowKit_FIND_REQUIRED)
+        list(APPEND _args REQUIRED)
+    endif()
+    foreach(_module IN LISTS _qwk_${_component}_private)
         if(NOT TARGET Qt6::${_module}Private)
-            find_dependency(Qt6 COMPONENTS ${_module}Private)
+            find_package(Qt6 ${_args} COMPONENTS ${_module}Private)
+        endif()
+        if(NOT TARGET Qt6::${_module}Private)
+            set(_qwk_missing_private "Qt6::${_module}Private" PARENT_SCOPE)
+            return()
         endif()
     endforeach()
-    unset(_module)
-endif()
+endfunction()
 
-# With no explicit selection, make all installed exports usable. Otherwise resolve
-# only requested components; the monolithic export still declares all installed targets.
-set(_qwk_components "${QWindowKit_FIND_COMPONENTS}")
-if(NOT _qwk_components)
-    set(_qwk_components "${QWindowKit_AVAILABLE_COMPONENTS}")
-endif()
-foreach(_qwk_component Widgets Quick)
-    if(NOT _qwk_component IN_LIST _qwk_components OR NOT QWindowKit_${_qwk_component}_FOUND)
+# Core is a dependency of every UI module. A request without components selects all exports.
+foreach(_qwk_component IN LISTS QWindowKit_AVAILABLE_COMPONENTS)
+    if(_qwk_component STREQUAL "Core" OR NOT QWindowKit_FIND_COMPONENTS)
+        set(_qwk_required TRUE)
+    elseif(NOT _qwk_component IN_LIST QWindowKit_FIND_COMPONENTS)
         continue()
+    else()
+        set(_qwk_required "${QWindowKit_FIND_REQUIRED_${_qwk_component}}")
     endif()
     set(QWindowKit_${_qwk_component}_FOUND FALSE)
-    if(NOT QWindowKit_FIND_COMPONENTS OR QWindowKit_FIND_REQUIRED_${_qwk_component})
-        find_dependency(Qt@QT_VERSION_MAJOR@ COMPONENTS ${_qwk_component})
-        if("@QWINDOWKIT_BUILD_STATIC@" AND @QT_VERSION_MAJOR@ EQUAL 6 AND
-           NOT TARGET Qt6::${_qwk_component}Private)
-            find_dependency(Qt6 COMPONENTS ${_qwk_component}Private)
-        endif()
+    if(_qwk_required)
+        find_dependency(Qt6 @QWINDOWKIT_QT_PACKAGE_VERSION_RANGE@
+            COMPONENTS ${_qwk_${_qwk_component}_qt})
     else()
-        # find_dependency would mark the whole package unavailable on an optional miss.
-        find_package(Qt@QT_VERSION_MAJOR@ QUIET COMPONENTS ${_qwk_component})
-        if(NOT Qt@QT_VERSION_MAJOR@_FOUND)
+        # An absent optional dependency must leave the rest of the package available.
+        find_package(Qt6 @QWINDOWKIT_QT_PACKAGE_VERSION_RANGE@ QUIET
+            COMPONENTS ${_qwk_${_qwk_component}_qt})
+        if(NOT Qt6_FOUND)
             continue()
         endif()
-        if("@QWINDOWKIT_BUILD_STATIC@" AND @QT_VERSION_MAJOR@ EQUAL 6 AND
-           NOT TARGET Qt6::${_qwk_component}Private)
-            find_package(Qt6 QUIET COMPONENTS ${_qwk_component}Private)
-            if(NOT Qt6_FOUND)
-                continue()
+    endif()
+    if("@QWINDOWKIT_BUILD_STATIC@")
+        set(_qwk_missing_private "")
+        _qwk_find_private("${_qwk_component}" "${_qwk_required}")
+        if(_qwk_missing_private)
+            if(_qwk_required)
+                set(QWindowKit_NOT_FOUND_MESSAGE
+                    "${_qwk_missing_private}, a dependency of QWindowKit, could not be found.")
+                set(QWindowKit_FOUND FALSE)
+                return()
             endif()
+            continue()
         endif()
     endif()
     set(QWindowKit_${_qwk_component}_FOUND TRUE)
 endforeach()
-unset(_qwk_components)
+foreach(_qwk_component IN LISTS QWindowKit_AVAILABLE_COMPONENTS)
+    unset(_qwk_${_qwk_component}_qt)
+    unset(_qwk_${_qwk_component}_private)
+endforeach()
 unset(_qwk_component)
+unset(_qwk_required)
+unset(_qwk_missing_private)
 
 include("${CMAKE_CURRENT_LIST_DIR}/QWindowKitTargets.cmake")
 check_required_components(QWindowKit)

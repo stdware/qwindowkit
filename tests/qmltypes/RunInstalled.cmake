@@ -1,34 +1,42 @@
 # Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
 # SPDX-License-Identifier: Apache-2.0
 
-function(run_step name)
-    execute_process(COMMAND ${ARGN} RESULT_VARIABLE result
-        OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 90)
-    if(NOT result EQUAL 0)
-        message(FATAL_ERROR "${name} failed (${result})\n${output}\n${error}")
-    endif()
-endfunction()
+include("${CMAKE_CURRENT_LIST_DIR}/../buildsystems/testing/ConsumerBuildCommon.cmake")
+
+# Window.qml uses the attached properties of WindowChrome, Controls.qml the controls of the module.
+set(qml_files "${SOURCE_DIR}/Window.qml" "${SOURCE_DIR}/Controls.qml")
 
 function(run_lint import_path expect_success)
     execute_process(COMMAND "${QT_QMLLINT}" --ignore-settings --json -
-        -I "${import_path}" "${SOURCE_DIR}/Window.qml"
+        -I "${import_path}" ${qml_files}
         RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error TIMEOUT 30)
     # Newer qmllint versions can return zero even with warnings. Check the report as well.
-    string(JSON success GET "${output}" files 0 success)
+    set(all_success TRUE)
+    set(any_success FALSE)
+    list(LENGTH qml_files file_count)
+    math(EXPR last_file "${file_count} - 1")
+    foreach(index RANGE ${last_file})
+        string(JSON success GET "${output}" files ${index} success)
+        if(success)
+            set(any_success TRUE)
+        else()
+            set(all_success FALSE)
+        endif()
+    endforeach()
     if(expect_success)
-        if(NOT result EQUAL 0 OR NOT success)
+        if(NOT result EQUAL 0 OR NOT all_success)
             message(FATAL_ERROR "Installed QML lint failed (${result})\n${output}\n${error}")
         endif()
-    elseif(success OR NOT output MATCHES "WindowAgent")
-        message(FATAL_ERROR "Negative control did not diagnose missing WindowAgent metadata\n${output}")
+    elseif(any_success OR NOT output MATCHES "WindowChrome")
+        message(FATAL_ERROR "Negative control did not diagnose missing WindowChrome metadata\n${output}")
     endif()
 endfunction()
 
+qwk_reset_consumer_directory()
 set(prefix "${WORK_DIR}/prefix")
-file(REMOVE "${prefix}/qml/QWindowKit/qmldir" "${prefix}/qml/QWindowKit/QWKQuick.qmltypes")
-run_step(install "${CMAKE_COMMAND}" --install "${BUILD_DIR}"
+qwk_run_step(install 90 "${CMAKE_COMMAND}" --install "${BUILD_DIR}"
     --prefix "${prefix}" --config "${BUILD_CONFIG}")
-foreach(file qmldir QWKQuick.qmltypes)
+foreach(file qmldir QWKQuick.qmltypes TitleBar.qml WindowButton.qml)
     if(NOT EXISTS "${prefix}/qml/QWindowKit/${file}")
         message(FATAL_ERROR "Installed QML metadata is missing: ${file}")
     endif()
@@ -37,27 +45,18 @@ endforeach()
 # Only the staged installation is on the custom import path, never the build tree.
 run_lint("${prefix}/qml" TRUE)
 
-set(generator_args -G "${GENERATOR}")
-if(GENERATOR_PLATFORM)
-    list(APPEND generator_args -A "${GENERATOR_PLATFORM}")
-endif()
-if(GENERATOR_TOOLSET)
-    list(APPEND generator_args -T "${GENERATOR_TOOLSET}")
-endif()
-run_step(configure "${CMAKE_COMMAND}" -S "${SOURCE_DIR}" -B "${WORK_DIR}/build"
-    ${generator_args} "-DCMAKE_PREFIX_PATH=${prefix}" "-DQT_DIR=${QT_DIR}" "-DQt6_DIR=${QT_DIR}"
-    "-DCMAKE_BUILD_TYPE=${BUILD_CONFIG}")
-run_step(build "${CMAKE_COMMAND}" --build "${WORK_DIR}/build" --config "${BUILD_CONFIG}")
+qwk_consumer_configure_command(_configure "${prefix}"
+    "-DCMAKE_PREFIX_PATH=${prefix}" "-DQt6_DIR=${QT_DIR}")
+qwk_run_step(configure 90 ${_configure})
+qwk_build_consumer(90)
 file(READ "${WORK_DIR}/build/consumer-${BUILD_CONFIG}.txt" consumer)
-if(WIN32)
-    set(ENV{PATH} "${prefix}/${INSTALL_BINDIR};${QT_BIN_DIR};$ENV{PATH}")
-    set(ENV{QT_QPA_PLATFORM} windows)
-else()
-    # The build tree RPATH of the consumer locates the staged and Qt libraries.
-    set(ENV{QT_QPA_PLATFORM} offscreen)
-endif()
-set(ENV{QT_QUICK_BACKEND} software)
-run_step(runtime "${consumer}" "${SOURCE_DIR}/Window.qml" "${prefix}/qml")
+qwk_prepare_qml_runtime("${prefix}/${INSTALL_BINDIR}" "${QT_BIN_DIR}" "")
+file(READ "${WORK_DIR}/build/import-${BUILD_CONFIG}.txt" import_consumer)
+qwk_run_step(import 90 "${import_consumer}")
+
+foreach(qml_file IN LISTS qml_files)
+    qwk_run_step(runtime 90 "${consumer}" "${qml_file}" "${prefix}/qml")
+endforeach()
 
 # Prove that the lint check needs our type information, rather than passing on imports alone.
 file(MAKE_DIRECTORY "${WORK_DIR}/without-types/QWindowKit")

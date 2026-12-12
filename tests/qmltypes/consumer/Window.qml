@@ -1,30 +1,37 @@
+// Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+// SPDX-License-Identifier: Apache-2.0
+
+import QtQuick
+import QWindowKit
+
 /*
- * Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
- * SPDX-License-Identifier: Apache-2.0
+ * Attached properties of the type WindowChrome on a window and on its items. The consumer checks
+ * the window chrome that the properties create.
  */
-
-import QtQuick 2.15
-import QtQuick.Window 2.15
-import QWindowKit 1.0
-
 Window {
-    id: window
-    property bool initialized: false
-    property int minimizeRole: WindowAgent.Minimize
-    Item { id: titleBar }
-    Item { id: minimizeButton }
-    WindowAgent { id: agent }
+    id: root
 
-    Component.onCompleted: {
-        if (!agent.setup(window))
-            return
-        agent.setTitleBar(titleBar)
-        agent.setSystemButton(WindowAgent.Minimize, minimizeButton)
-        agent.setHitTestVisible(minimizeButton, true)
-        agent.setWindowAttribute("dark-mode", true)
-        agent.centralize()
-        window.initialized = agent.titleBar() === titleBar
-                && agent.systemButton(WindowAgent.Minimize) === minimizeButton
-                && agent.isHitTestVisible(minimizeButton)
+    property int captionRole: WindowChrome.Caption
+    property int closeRole: WindowChrome.Close
+    property bool supported: WindowChrome.isEffectSupported(WindowChrome.NoEffect)
+
+    width: 320
+    height: 240
+    WindowChrome.effect: WindowChrome.Blur
+    WindowChrome.systemMenuEnabled: false
+
+    Item {
+        objectName: "titleBar"
+        width: parent.width
+        height: 32
+        WindowChrome.role: WindowChrome.Caption
+
+        Item {
+            objectName: "closeButton"
+            x: parent.width - 40
+            width: 40
+            height: 32
+            WindowChrome.role: WindowChrome.Close
+        }
     }
 }

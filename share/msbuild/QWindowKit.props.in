@@ -1,20 +1,46 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <!-- Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware) -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
-    <LibraryPath>@MSBUILD_QWK_INSTALL_PREFIX@\@MSBUILD_QWK_INSTALL_LIBDIR@;$(LibraryPath)</LibraryPath>
+    <QwkConfiguration Condition="'$(QwkConfiguration)' == ''">$(Configuration)</QwkConfiguration>
+    <QwkImport>$(MSBuildThisFileDirectory)QWindowKit.$(QwkConfiguration).props</QwkImport>
+    <QwkPrefix>$(MSBuildThisFileDirectory)@_prefix@</QwkPrefix>
+    <QwkIncludeDir>$(QwkPrefix)/@QWINDOWKIT_INSTALL_INCLUDE_DIR@</QwkIncludeDir>
+    <QwkLibraryDir>$(QwkPrefix)/@QWINDOWKIT_INSTALL_LIBRARY_DIR@</QwkLibraryDir>
+    <QwkRuntimeDir>$(QwkPrefix)/@QWINDOWKIT_INSTALL_RUNTIME_DIR@</QwkRuntimeDir>
+    <QwkQtDir Condition="'$(QwkQtDir)' == '' and '$(QtInstall)' == ''">$(QTDIR)</QwkQtDir>
   </PropertyGroup>
+  <Import Project="$(QwkImport)" Condition="Exists('$(QwkImport)')" />
   <PropertyGroup Label="QtSettings">
-    <QtHeaderSearchPath>@MSBUILD_QWK_INSTALL_PREFIX@\@MSBUILD_QWK_INSTALL_INCDIR@\QWindowKit;$(QtHeaderSearchPath)</QtHeaderSearchPath>
+    <QtModules>$(QtModules);$(QwkQtModules)</QtModules>
+    <QtHeaderSearchPath>$(QwkIncludeDir);$(QtHeaderSearchPath)</QtHeaderSearchPath>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <PreprocessorDefinitions>@MSBUILD_QWK_STATIC_MACRO@%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard Condition="'%(LanguageStandard)' == '' or '%(LanguageStandard)' == 'Default' or '%(LanguageStandard)' == 'stdcpp14' or '%(LanguageStandard)' == 'stdcpp17'">stdcpp20</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <AdditionalOptions>/Zc:__cplusplus /utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalIncludeDirectories>$(QwkIncludeDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>$(QwkDefinitions)%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories Condition="'$(QwkQtDir)' != ''">$(QwkQtDir)/include;$(QwkQtIncludes)%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <AdditionalDependencies Condition="'$(Configuration)'=='Debug'">@MSBUILD_QWK_LIBRARY_LIST_DEBUG@;%(AdditionalDependencies);</AdditionalDependencies>
-      <AdditionalDependencies Condition="'$(Configuration)'=='Release'">@MSBUILD_QWK_LIBRARY_LIST_RELEASE@;%(AdditionalDependencies);</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(QwkLibraryDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>$(QwkLibraries)%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories Condition="'$(QwkQtDir)' != ''">$(QwkQtDir)/lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies Condition="'$(QwkQtDir)' != ''">$(QwkQtLibraries)%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
+  <Target Name="ValidateQWindowKit" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(QwkImport)')" Text="QWindowKit configuration $(QwkConfiguration) is unavailable. Set QwkConfiguration to an installed configuration." />
+    <Error Condition="'$(QwkUseWidgets)' == 'true' and '$(QwkHasWidgets)' != 'true'" Text="QWindowKit was built without Widgets." />
+    <Error Condition="'$(QwkUseQuick)' == 'true' and '$(QwkHasQuick)' != 'true'" Text="QWindowKit was built without Quick." />
+    <Error Condition="'@QWK_MSBUILD_PLATFORM@' != '' and '$(Platform)' != '@QWK_MSBUILD_PLATFORM@'" Text="This QWindowKit installation requires Platform=@QWK_MSBUILD_PLATFORM@." />
+    <PropertyGroup Condition="'$(QwkQtDir)' != ''">
+      <_QwkVersionHeader>$(QwkQtDir)/include/QtCore/qtcoreversion.h</_QwkVersionHeader>
+      <_QwkQtMatches Condition="Exists('$(_QwkVersionHeader)')">$([System.IO.File]::ReadAllText('$(_QwkVersionHeader)').Contains('&quot;@QWINDOWKIT_QT_MINOR@.'))</_QwkQtMatches>
+    </PropertyGroup>
+    <Error Condition="'$(QwkQtDir)' != '' and '$(_QwkQtMatches)' != 'True'" Text="QwkQtDir must identify a Qt @QWINDOWKIT_QT_MINOR@ installation." />
+  </Target>
 </Project>

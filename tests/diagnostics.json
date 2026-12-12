@@ -1,0 +1,4 @@
+{
+    "pattern": "(^|[^a-z])warning([^a-z]|$)|(^|[^a-z0-9_])qwarn([^a-z0-9_]|$)",
+    "summary": "[ \t]*[0-9]+ warning[(]s[)][ \t]*"
+}

@@ -4,13 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#ifndef NATIVEEVENTFILTER_P_H
-#define NATIVEEVENTFILTER_P_H
+#pragma once
 
 /*
  * Private header of QWindowKit. The header is not part of the QWindowKit API and can change or
  * be removed in any version without notice.
  */
+
+#include <QtCore/QByteArray>
 
 #include <QWKCore/qwkglobal.h>
 #include <QWKCore/private/eventdispatch_p.h>
@@ -23,38 +24,26 @@ namespace QWK {
     public:
         NativeEventDispatcher();
         virtual ~NativeEventDispatcher();
-
-    public:
-        virtual bool nativeDispatch(const QByteArray &eventType, void *message,
-                                    QT_NATIVE_EVENT_RESULT_TYPE *result);
-
-    public:
+        bool nativeDispatch(const QByteArray &eventType, void *message, qintptr *result);
         void installNativeEventFilter(NativeEventFilter *filter);
         void removeNativeEventFilter(NativeEventFilter *filter);
 
     protected:
         Private::EventDispatchState<NativeEventFilter> m_nativeDispatch;
 
-        friend class NativeEventFilter;
-
-        Q_DISABLE_COPY(NativeEventDispatcher)
+        Q_DISABLE_COPY_MOVE(NativeEventDispatcher)
     };
 
-    class QWK_CORE_EXPORT NativeEventFilter {
+    class QWK_CORE_EXPORT NativeEventFilter
+        : public Private::EventDispatchState<NativeEventFilter>::Registration {
     public:
         NativeEventFilter();
         virtual ~NativeEventFilter();
-
-    public:
         virtual bool nativeEventFilter(const QByteArray &eventType, void *message,
-                                       QT_NATIVE_EVENT_RESULT_TYPE *result) = 0;
+                                       qintptr *result) = 0;
 
-    protected:
-        NativeEventDispatcher *m_nativeDispatcher = nullptr;
-
-        friend class NativeEventDispatcher;
-
-        Q_DISABLE_COPY(NativeEventFilter)
+    private:
+        Q_DISABLE_COPY_MOVE(NativeEventFilter)
     };
 
     // Installs itself on QCoreApplication at construction.
@@ -62,8 +51,9 @@ namespace QWK {
     public:
         AppNativeEventFilter();
         ~AppNativeEventFilter() override;
+
+    private:
+        Q_DISABLE_COPY_MOVE(AppNativeEventFilter)
     };
 
 }
-
-#endif // NATIVEEVENTFILTER_P_H

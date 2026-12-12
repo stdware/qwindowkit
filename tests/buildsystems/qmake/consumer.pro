@@ -1,14 +1,12 @@
 # Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
 # SPDX-License-Identifier: Apache-2.0
 
-# The qmake half of the build system regression tests. Built out of source by
-# `RunQmakeBuild.cmake` against a staged install tree, which passes `QWK_PREFIX` and `QWK_MODULES`
-# on the command line.
+# QMAKEPATH identifies the installed module descriptors before evaluation of this project.
 
 TEMPLATE = app
 TARGET = qwk_qmake_consumer
 
-CONFIG += console c++17
+CONFIG += console c++20
 CONFIG -= app_bundle
 
 # One configuration per invocation. `debug_and_release` is on by default for the MSVC mkspecs, and
@@ -18,24 +16,24 @@ CONFIG -= debug_and_release debug_and_release_target
 
 QT += core gui
 
-isEmpty(QWK_PREFIX): error("QWK_PREFIX must be given on the qmake command line.")
+# Classify the Qt headers as external, as in a CMake consumer. Qt 6.11.0 triggers C5240
+# in qarraydata.h with MSVC 19.52. The installed QWindowKit headers retain the project level.
+msvc:!clang_cl: QMAKE_CXXFLAGS += /external:W0 /external:I$$shell_quote($$shell_path($$[QT_INSTALL_HEADERS]))
 
-isEmpty(QWK_QMAKE_DIR): QWK_QMAKE_DIR = $$QWK_PREFIX/share/QWindowKit/qmake
-
+# Each UI module has a dependency on qwkcore.
+!contains(QWK_MODULES, widgets):!contains(QWK_MODULES, quick): QT += qwkcore
 contains(QWK_MODULES, widgets) {
-    QT += widgets
+    QT += qwkwidgets
     DEFINES += CONSUMER_USE_WIDGETS
-
-    # Pulls in QWKCore.pri itself, which is part of what is being tested.
-    !include($$QWK_QMAKE_DIR/QWKWidgets.pri): error("cannot include $$QWK_QMAKE_DIR/QWKWidgets.pri")
-} else {
-    !include($$QWK_QMAKE_DIR/QWKCore.pri): error("cannot include $$QWK_QMAKE_DIR/QWKCore.pri")
+}
+contains(QWK_MODULES, quick) {
+    QT += qwkquick
+    DEFINES += CONSUMER_USE_QUICK
 }
 
-SOURCES += $$PWD/../consumer.cpp
-
-contains(QWK_MODULES, quick) {
-    QT += quick
-    DEFINES += CONSUMER_USE_QUICK
-    !include($$QWK_QMAKE_DIR/QWKQuick.pri): error("cannot include $$QWK_QMAKE_DIR/QWKQuick.pri")
+contains(CONFIG, qwk_pure_qml) {
+    contains(QWK_MODULES, widgets): DEFINES += QWK_WIDGET_HOST
+    SOURCES += $$PWD/../../qmltypes/consumer/import.cpp
+} else {
+    SOURCES += $$PWD/../consumer.cpp
 }

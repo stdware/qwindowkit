@@ -9,8 +9,7 @@
  * @brief Export macro of QWKWidgets.
  */
 
-#ifndef QWKWIDGETSGLOBAL_H
-#define QWKWIDGETSGLOBAL_H
+#pragma once
 
 #include <QtCore/QtGlobal>
 
@@ -35,5 +34,3 @@
 #    endif
 #  endif
 #endif
-
-#endif // QWKWIDGETSGLOBAL_H

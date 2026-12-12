@@ -1,9 +1,0 @@
-<!-- Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware) -->
-<!-- SPDX-License-Identifier: Apache-2.0 -->
-<RCC>
-    <qresource prefix="/">
-        <file>main.qml</file>
-        <file>QWKButton.qml</file>
-        <file>FramelessWindow.qml</file>
-    </qresource>
-</RCC>

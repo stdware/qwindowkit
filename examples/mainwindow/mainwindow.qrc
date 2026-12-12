@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <RCC>
     <qresource prefix="/">
+        <file>common-style.qss</file>
         <file>dark-style.qss</file>
         <file>light-style.qss</file>
     </qresource>

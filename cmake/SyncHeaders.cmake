@@ -3,7 +3,7 @@
 
 #[[
 # Makes the headers of a source tree available under <name>/ in an include directory of the
-# build tree, and optionally installs them under the same layout.
+# build tree, and optionally installs the public headers under the same layout.
 #
 # qwk_sync_headers(<target>
 #     BUILD_DIR <dir>
@@ -20,8 +20,9 @@
 # that flatten to the same destination are reported as an error.
 #
 # The build tree receives forwarding headers, each of which includes its source header by a
-# relative path. The install tree receives copies of the source headers. An empty INSTALL_DIR
-# adds no installation rule.
+# relative path. The install tree receives copies of the public headers. The private headers are
+# not installed, because they promise no compatibility, and the modules of the project use them
+# only through the build tree. An empty INSTALL_DIR adds no installation rule.
 #
 # SOURCE_DIR defaults to the current source directory and NAME to the target name. The headers are
 # collected at configure time, so a header added later requires a reconfigure.
@@ -66,7 +67,6 @@ function(qwk_sync_headers _target)
 
     set(_written)
     set(_public)
-    set(_private)
 
     foreach(_rel IN LISTS _files)
         string(TOLOWER "${_rel}" _lower)
@@ -92,7 +92,6 @@ function(qwk_sync_headers _target)
 
         if(_file_name MATCHES "_p\\.")
             set(_dest_dir "${_build_dir}/private")
-            list(APPEND _private "${_src_dir}/${_rel}")
         else()
             set(_dest_dir "${_build_dir}")
             list(APPEND _public "${_src_dir}/${_rel}")
@@ -133,10 +132,6 @@ function(qwk_sync_headers _target)
     if(FUNC_INSTALL_DIR)
         if(_public)
             install(FILES ${_public} DESTINATION "${FUNC_INSTALL_DIR}/${_name}")
-        endif()
-
-        if(_private)
-            install(FILES ${_private} DESTINATION "${FUNC_INSTALL_DIR}/${_name}/private")
         endif()
     endif()
 endfunction()

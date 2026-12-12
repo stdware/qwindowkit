@@ -3,15 +3,28 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#include <QGuiApplication>
-#include <QQmlApplicationEngine>
-#include <iostream>
-#include <QWKQuick/qwkquickglobal.h>
-#include <QWKCore/windowagentbase.h>
+#include <QtGui/QGuiApplication>
+#include <QtQml/QQmlApplicationEngine>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
 
+#include <QWKQuick/quickchrome.h>
+#include <QWKQuick/qwkquickglobal.h>
+
+#include <iostream>
+
+#include "../../shared/windowexposure.h"
+
+using namespace Qt::StringLiterals;
+
+/*
+ * Loads a document with an installed QWindowKit and checks the window chrome of its window. The
+ * exit code identifies the failed check.
+ */
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
-    if (argc != 3)
+    const auto arguments = QCoreApplication::arguments();
+    if (arguments.size() != 3)
         return 1;
 
     /*
@@ -21,29 +34,49 @@ int main(int argc, char **argv) {
     int registeredType = -1;
     for (int i = 0; i < 2; ++i) {
         bool warnings = false;
-        QQmlApplicationEngine engine;
-        engine.addImportPath(QString::fromLocal8Bit(argv[2]));
-        QWK::registerTypes(&engine);
-        QWK::registerTypes(&engine);
-        const int type = qmlTypeId("QWindowKit", 1, 0, "WindowAgent");
-        if (type < 0 || (i > 0 && registeredType != type))
-            return 4;
-        registeredType = type;
-        QObject::connect(&engine, &QQmlEngine::warnings,
-                         [&warnings](const QList<QQmlError> &errors) {
-                             warnings = true;
-                             for (const auto &error : errors)
-                                 std::cerr << error.toString().toStdString() << '\n';
-                         });
-        engine.load(QUrl::fromLocalFile(QString::fromLocal8Bit(argv[1])));
-        if (warnings || engine.rootObjects().size() != 1)
+        QWK::registerQmlTypes();
+        QWK::registerQmlTypes();
+        {
+            QQmlApplicationEngine engine;
+            engine.addImportPath(arguments.at(2));
+            const int type = qmlTypeId("QWindowKit", 2, 0, "WindowChrome");
+            if (type < 0 || (i > 0 && registeredType != type))
+                return 4;
+            registeredType = type;
+            QObject::connect(&engine, &QQmlEngine::warnings,
+                             [&warnings](const QList<QQmlError> &errors) {
+                                 warnings = true;
+                                 for (const auto &error : errors)
+                                     std::cerr << qUtf8Printable(error.toString()) << '\n';
+                             });
+            engine.load(QUrl::fromLocalFile(arguments.at(1)));
+            if (warnings || engine.rootObjects().size() != 1)
+                return 2;
+            const auto window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+            if (!window || window->property("captionRole").toInt() != QWK::WindowChrome::Caption ||
+                window->property("closeRole").toInt() != QWK::WindowChrome::Close)
+                return 3;
+            const auto chrome = QWK::QuickChrome::find(window);
+            const auto titleBar = window->findChild<QQuickItem *>(u"titleBar"_s);
+            if (!chrome || !titleBar ||
+                QWK::QuickChrome::role(titleBar) != QWK::WindowChrome::Caption)
+                return 5;
+            if (window->findChild<QQuickItem *>(u"closeButton"_s)) {
+                // The window document sets window properties of the chrome.
+                if (chrome->effect() != QWK::WindowChrome::Blur || chrome->isSystemMenuEnabled())
+                    return 6;
+            }
+            // The content item receives the size of the window when the window is shown.
+            window->show();
+            if (!QwkTest::waitForExposure(window) ||
+                chrome->roleAt({160, 16}) != QWK::WindowChrome::Caption) {
+                std::cerr << qUtf8Printable(arguments.at(1)) << " exposed=" << window->isExposed()
+                          << " role=" << chrome->roleAt({160, 16}) << '\n';
+                return 7;
+            }
+        }
+        if (warnings)
             return 2;
-        if (qmlTypeId("QWindowKit", 1, 0, "WindowAgent") != registeredType)
-            return 5;
-        const auto window = engine.rootObjects().first();
-        if (!window->property("initialized").toBool() ||
-            window->property("minimizeRole").toInt() != QWK::WindowAgentBase::Minimize)
-            return 3;
     }
     return 0;
 }

@@ -1,17 +1,17 @@
 <!-- Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware) -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Widgets border lifetime regression
+# Widgets border lifetime tests
 
-`widgetborder.lifetime` exercises the production Windows Widgets border handler and the shared event dispatcher through the context factory. A recording context requests the Windows 10 workaround on every Windows version and counts calls of `drawWindows10BorderNative()`. The offscreen Qt platform keeps execution independent of the desktop. The test is a component test: it does not verify the automatic workaround selection on Windows 10, native message delivery, or GDI and DWM pixels.
+[Execution prerequisites](../README.md#selection) · [Registration](./CMakeLists.txt)
 
-The cases cover UpdateRequest and Expose delivery, consuming filters, deletion of only the agent, deletion of the window with or without its agent, nested deletion, and deletion of the agent in the event handler of the widget. Assertions check event delivery counts, draw counts, object lifetimes, and the suppression of later shared filters. Normal delivery draws once, and destruction prevents the final draw. A receiver that survives the destruction of the agent still receives its event.
+`widgetborder.lifetime` requires Windows and Widgets. The offscreen fixture selects the production Windows 10 border handler through a substitute backend on every supported Windows version. The backend records calls to `drawWindows10BorderNative()`. This isolates event delivery from automatic backend selection and GDI or DWM rendering.
 
-Each case runs in its own child process, therefore a lifetime failure cannot corrupt later cases. The standard runner `tests/unit/RunTest.cmake` requires the number of passes defined in `CMakeLists.txt`, rejects skips, and limits the suite to 30 seconds inside the CTest timeout of 45 seconds. Each child has bounded start, completion and kill waits. The test requires Widgets, Windows system borders and Qt Test, and it uses no network, desktop input or system setting.
+Each case runs in a child process. The cases cover `UpdateRequest`, `Expose`, consuming filters, nested destruction and deletion of the chrome or window during event delivery. Normal delivery must produce one draw. Destruction must suppress the final draw and further shared filters. A surviving receiver must still receive its event after destruction of the chrome.
 
 ```sh
-cmake --build build --config Release --target tst_widgetborder --parallel 4
-ctest --test-dir build -C Release -R '^widgetborder.lifetime$' --output-on-failure --no-tests=error
+cmake --build build --config Release --target tst_widgetborder
+ctest --test-dir build -C Release -R '^widgetborder[.]lifetime$' --output-on-failure --no-tests=error
 ```
 
-The companion suite `core.dispatchlifetime.unit` checks the destruction and the immediate address reuse of shared and native dispatchers, including nested callbacks, on every platform.
+[Dispatcher lifetime cases](../unit/tst_dispatchlifetime.cpp) cover nested callbacks and immediate address reuse independently of the Windows border handler.

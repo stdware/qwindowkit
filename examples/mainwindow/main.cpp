@@ -8,26 +8,9 @@
 
 #include "mainwindow.h"
 
+using namespace Qt::StringLiterals;
+
 int main(int argc, char *argv[]) {
-    qputenv("QT_WIN_DEBUG_CONSOLE", "attach");
-    qputenv("QSG_INFO", "1");
-    /*
-     * qputenv("QT_WIDGETS_HIGHDPI_DOWNSCALE", "1");
-     * qputenv("QT_WIDGETS_RHI", "1");
-     * qputenv("QSG_RHI_BACKEND", "d3d12");
-     * qputenv("QSG_RHI_HDR", "scrgb");
-     * qputenv("QT_QPA_DISABLE_REDIRECTION_SURFACE", "1");
-     */
-
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
-    QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
-        Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
-#endif
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-    QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
-#endif
-
     QCoreApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
     QApplication a(argc, argv);
 
@@ -36,10 +19,10 @@ int main(int argc, char *argv[]) {
      * KDE Breeze calls QMainWindow::menuBar() while it polishes the window. If a custom title bar
      * is installed through QMainWindow::setMenuWidget(), that call replaces the title bar with an
      * empty QMenuBar and schedules the custom widget for deletion. The example therefore uses
-     * Fusion on Linux, so that the WindowBar remains installed and visible, and keeps the native
+     * Fusion on Linux, so that the title bar remains installed and visible, and keeps the native
      * styles on other platforms.
      */
-    QApplication::setStyle(QStringLiteral("Fusion"));
+    QApplication::setStyle(u"Fusion"_s);
 #endif
 
     MainWindow w;

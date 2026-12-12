@@ -7,10 +7,6 @@
 set(QWINDOWKIT_INSTALL_NAMESPACE ${QWINDOWKIT_INSTALL_NAME})
 set(QWINDOWKIT_EXPORT ${QWINDOWKIT_INSTALL_NAME}Targets)
 
-set(QWINDOWKIT_INSTALL_CONFIG_TEMPLATE
-    "${CMAKE_CURRENT_LIST_DIR}/${QWINDOWKIT_INSTALL_NAME}Config.cmake.in"
-)
-
 # Use the root's defaults only where the parent project or the cache has not supplied a path.
 if(NOT DEFINED QWINDOWKIT_BUILD_RUNTIME_DIR)
     set(QWINDOWKIT_BUILD_RUNTIME_DIR "${QWINDOWKIT_BUILD_DIR}/bin")
@@ -32,14 +28,16 @@ if(NOT DEFINED QWINDOWKIT_BUILD_DOC_DIR)
     set(QWINDOWKIT_BUILD_DOC_DIR "${QWINDOWKIT_BUILD_DIR}/share/doc/${QWINDOWKIT_INSTALL_NAME}")
 endif()
 
+set(QWINDOWKIT_INSTALL_DATA_DIR "${CMAKE_INSTALL_DATADIR}/${QWINDOWKIT_INSTALL_NAME}")
+set(QWINDOWKIT_INSTALL_INIT_DIR "${QWINDOWKIT_INSTALL_DATA_DIR}/init")
+
 if(QWINDOWKIT_INSTALL)
     # The headers go under a directory named after the package, so that an include reads
     # `<QWKCore/qwkglobal.h>` with `include/QWindowKit` as the include directory.
     set(QWINDOWKIT_INSTALL_INCLUDE_DIR ${CMAKE_INSTALL_INCLUDEDIR}/${QWINDOWKIT_INSTALL_NAME})
 
-    # `share/install.cmake` fills the generated qmake and MSBuild files in from
-    # CMAKE_INSTALL_LIBDIR, so the libraries must be installed there as well. Both build system
-    # tests fail under -DCMAKE_INSTALL_LIBDIR=lib64 otherwise.
+    # The installed metadata and MSBuild property sheets use the library installation directory.
+    # Both build system tests fail under -DCMAKE_INSTALL_LIBDIR=lib64 otherwise.
     set(QWINDOWKIT_INSTALL_RUNTIME_DIR ${CMAKE_INSTALL_BINDIR})
     set(QWINDOWKIT_INSTALL_LIBRARY_DIR ${CMAKE_INSTALL_LIBDIR})
     set(QWINDOWKIT_INSTALL_CMAKE_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/${QWINDOWKIT_INSTALL_NAME})
@@ -47,37 +45,4 @@ if(QWINDOWKIT_INSTALL)
     # Equal to the default of CMAKE_INSTALL_DOCDIR but independent of CMAKE_INSTALL_DATAROOTDIR.
     # Deriving it from that variable would change the installation layout.
     set(QWINDOWKIT_INSTALL_DOC_DIR share/doc/${QWINDOWKIT_INSTALL_NAME})
-endif()
-
-# ----------------------------------
-# Find Qt
-# ----------------------------------
-# Found here, at directory scope. qwk_add_library is a function, where a find_package leaves the
-# targets behind but takes its variables with it, and Qt 5 sets `Qt5Gui_PRIVATE_INCLUDE_DIRS` only
-# on the call that creates the targets.
-set(_qt_modules Core Gui)
-
-if(QWINDOWKIT_BUILD_WIDGETS)
-    list(APPEND _qt_modules Widgets)
-endif()
-
-if(QWINDOWKIT_BUILD_QUICK)
-    list(APPEND _qt_modules Quick)
-endif()
-
-# A preset QT_VERSION_MAJOR selects the Qt version.
-if(NOT QT_VERSION_MAJOR)
-    find_package(QT NAMES Qt6 Qt5 COMPONENTS Core REQUIRED)
-endif()
-
-find_package(Qt${QT_VERSION_MAJOR} COMPONENTS ${_qt_modules} REQUIRED)
-
-# Qt 5 has no private module packages and provides the private header directories as variables.
-# A private module that is not found leaves its headers to the fallbacks of qwk_add_library.
-if(QT_VERSION_MAJOR GREATER_EQUAL 6)
-    foreach(_module IN LISTS _qt_modules)
-        if(NOT TARGET Qt${QT_VERSION_MAJOR}::${_module}Private)
-            find_package(Qt${QT_VERSION_MAJOR} COMPONENTS ${_module}Private QUIET)
-        endif()
-    endforeach()
 endif()

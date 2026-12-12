@@ -1,10 +1,13 @@
 # Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
 # SPDX-License-Identifier: Apache-2.0
 
-cmake_minimum_required(VERSION 3.19)
+cmake_minimum_required(VERSION 3.21)
 
+include(cmake/LinkPolicy.cmake NO_POLICY_SCOPE)
+include(cmake/ReadModule.cmake)
+string(JSON QWINDOWKIT_VERSION GET "${QWK_MANIFEST}" version)
 project(QWindowKit
-    VERSION 1.6.0.0
+    VERSION "${QWINDOWKIT_VERSION}"
     LANGUAGES CXX
     HOMEPAGE_URL "https://github.com/stdware/qwindowkit"
     DESCRIPTION "Cross-platform window customization framework"
@@ -14,42 +17,35 @@ project(QWindowKit
 # Build Options
 # ----------------------------------
 option(QWINDOWKIT_BUILD_STATIC "Build static libraries" OFF)
-option(QWINDOWKIT_BUILD_WIDGETS "Build widgets module" ON)
-option(QWINDOWKIT_BUILD_QUICK "Build quick module" OFF)
+# Keep the dependency order and default selections identical to native qmake.
+set(QWK_ENABLED_MODULES Core)
+qwk_read_array(QWK_UI_MODULES uiModules)
+foreach(_module IN LISTS QWK_UI_MODULES)
+    string(TOUPPER "${_module}" _name)
+    string(JSON _default GET "${QWK_MANIFEST}" "${_module}" default)
+    option(QWINDOWKIT_BUILD_${_name} "Build ${_module} module" ${_default})
+    if(QWINDOWKIT_BUILD_${_name})
+        list(APPEND QWK_ENABLED_MODULES "${_module}")
+    endif()
+endforeach()
 option(QWINDOWKIT_BUILD_EXAMPLES "Build examples" OFF)
 option(QWINDOWKIT_BUILD_TESTS "Build test cases" OFF)
-option(QWINDOWKIT_BUILD_DOCUMENTATIONS "Build documentations" OFF)
+option(QWINDOWKIT_BUILD_DOCUMENTATIONS "Build the Doxygen reference documentation" OFF)
 option(QWINDOWKIT_INSTALL "Install library" ON)
 
-option(QWINDOWKIT_FORCE_QT_WINDOW_CONTEXT "Force use Qt Window Context" OFF)
-option(QWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS "Enable system borders on Windows" ON)
-option(QWINDOWKIT_ENABLE_STYLE_AGENT "Enable building style agent" ON)
+# The user manual describes the platform behavior of the build options.
+include(cmake/ConfigureFeatures.cmake)
+qwk_configure_features(QWK_FEATURES)
 
-#[[
+# Qt version that the libraries require. Qt 6.9 provides Qt::ExpandedClientAreaHint and
+# Qt::NoTitleBarBackgroundHint, on which the macOS backend depends.
+string(JSON QWINDOWKIT_QT_MINIMUM_VERSION GET "${QWK_MANIFEST}" qtMinimum)
 
-Detailed Introcuction to Configure Options:
-
-`QWINDOWKIT_BUILD_DOCUMENTATIONS`
-  - If you have installed `Doxygen`, you can ENABLE this option so that the documentations
-    will also be built and installed.
-  - If not, you can read the comments in `qdoc` style in `cpp` files to get detailed usages
-    of the public APIs.
-
-`QWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS`
-  - If you don't want the system borders on Windows 10/11, you can DISABLE this option.
-  - If so, the Windows 10 top border issue will disappear. However, part of the client edge
-    area will be occupied as the resizing margins.
-
-`QWINDOWKIT_FORCE_QT_WINDOW_CONTEXT`
-  - If you want to use pure Qt emulated frameless implementation, you can ENABLE this option.
-  - If so, all system native features will be lost.
-  - The Qt Window Context is supported on all platforms.
-
-`QWINDOWKIT_ENABLE_STYLE_AGENT`
-  - Select whether to exclude the style component by DISABLING this option according to your
-    requirements and your Qt version.
-
-#]]
+# Value of QT_DISABLE_DEPRECATED_UP_TO for every target of the project, which removes the Qt API
+# deprecated up to Qt 6.12, the newest Qt version that CI builds with. The value is raised together
+# with the newest Qt version of CI. The headers of an older Qt version declare no deprecation after
+# their own version, therefore the value has no further effect with the minimum version.
+string(JSON QWINDOWKIT_QT_DISABLE_DEPRECATED_UP_TO GET "${QWK_MANIFEST}" deprecated)
 
 # ----------------------------------
 # CMake Settings
@@ -79,7 +75,7 @@ elseif(MINGW)
     endif()
 endif()
 
-if(NOT DEFINED CMAKE_BUILD_TYPE AND NOT DEFINED CMAKE_CONFIGURATION_TYPES)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE "Release")
 endif()
 
@@ -91,7 +87,6 @@ endif()
 # ----------------------------------
 # Project Variables
 # ----------------------------------
-set(QWINDOWKIT_VERSION ${PROJECT_VERSION})
 set(QWINDOWKIT_INSTALL_NAME ${PROJECT_NAME})
 
 set(QWINDOWKIT_COPYRIGHT "Copyright 2023-present Stdware Collections")
@@ -104,13 +99,18 @@ include(cmake/WriteIfDifferent.cmake)
 include(cmake/ParseApplicationInfo.cmake)
 include(cmake/GetFourPartVersion.cmake)
 include(cmake/GetImportedLocation.cmake)
-include(cmake/ConfigureTarget.cmake)
 include(cmake/ConfigureBuildFlags.cmake)
 include(cmake/AddWinRC.cmake)
 include(cmake/AddWinManifest.cmake)
 include(cmake/AddMacBundle.cmake)
+include(cmake/InstallProgramDatabase.cmake)
+include(cmake/InstallLibraries.cmake)
 include(cmake/AddLibrary.cmake)
+include(cmake/AddInitialization.cmake)
 include(cmake/AddInstallPackageRule.cmake)
+include(cmake/GetIntegrationPaths.cmake)
+include(cmake/AddConsumerMetadata.cmake)
+include(cmake/AddMSBuildIntegration.cmake)
 include(cmake/GenerateConfigHeader.cmake)
 include(cmake/SyncHeaders.cmake)
 include(cmake/AddDoxygenDocs.cmake)
@@ -157,13 +157,13 @@ endif()
 # ----------------------------------
 # Qt
 # ----------------------------------
-# Qt warns about every private module that a project uses unless this is set. QWindowKit uses the
-# private modules on purpose.
-set(QT_NO_PRIVATE_MODULE_WARNING ON)
+include(cmake/ConfigureQt.cmake)
 
 # ----------------------------------
 # Add source modules
 # ----------------------------------
+# Installation fixtures use the same relative paths as the libraries.
+include(src/conf.cmake)
 add_subdirectory(src)
 
 if(QWINDOWKIT_BUILD_EXAMPLES)

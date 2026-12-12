@@ -1,0 +1,5 @@
+# Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+# SPDX-License-Identifier: Apache-2.0
+
+option('qwk_dir', type: 'string', description: 'Absolute path to the installed integration directory')
+option('modules', type: 'array', choices: ['Widgets', 'Quick'], value: [], description: 'Additional QWindowKit modules')

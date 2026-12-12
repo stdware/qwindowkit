@@ -8,9 +8,27 @@
 #include <QtTest/QTest>
 #include <QWKCore/private/systemwindow_p.h>
 
+#include "../shared/draginput.h"
+
 namespace {
-    class Window : public QWindow {
+    class Window final : public QWindow {
+        Q_OBJECT
     public:
+        Window() {
+            setFlags(Qt::Window | Qt::FramelessWindowHint);
+            resize(300, 200);
+            setPosition(initial);
+        }
+
+        // Deterministic input without access to the desktop pointer.
+        static constexpr QPoint initialCursor{700, 500};
+        static constexpr QPoint initial = initialCursor - QPoint(100, 20);
+
+        void drag(QEvent::Type type, QPoint destination) {
+            QwkTest::sendDragEvent(this, type, initialCursor + destination - initial);
+        }
+        ~Window() override;
+
         int moves = 0, releases = 0;
         bool event(QEvent *event) override {
             if (event->type() == QEvent::MouseMove)
@@ -19,9 +37,18 @@ namespace {
                 ++releases;
             return QWindow::event(event);
         }
+
+    private:
+        Q_DISABLE_COPY_MOVE(Window)
     };
-    class Manipulator : public QWK::WindowMoveManipulator {
+
+    Window::~Window() = default;
+
+    class Manipulator final : public QWK::WindowMoveManipulator {
+        Q_OBJECT
     public:
+        ~Manipulator() override;
+
         using WindowMoveManipulator::WindowMoveManipulator;
         QList<QRect> areas;
         mutable int queries = 0;
@@ -31,18 +58,21 @@ namespace {
             ++queries;
             return areas;
         }
+
+    private:
+        Q_DISABLE_COPY_MOVE(Manipulator)
     };
-    void mouse(QWindow *window, QEvent::Type type, QPoint global) {
-        QMouseEvent event(type, QPointF(5, 5), QPointF(5, 5), QPointF(global),
-                          type == QEvent::MouseButtonRelease ? Qt::LeftButton : Qt::NoButton,
-                          type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
-                          Qt::NoModifier);
-        QCoreApplication::sendEvent(window, &event);
-    }
+
+    Manipulator::~Manipulator() = default;
+
 }
 
-class WindowMoveTest : public QObject {
+class WindowMoveTest final : public QObject {
     Q_OBJECT
+public:
+    WindowMoveTest() = default;
+    ~WindowMoveTest() override;
+
 private Q_SLOTS:
     void manualDrag_data() {
         QTest::addColumn<QPoint>("destination");
@@ -66,28 +96,23 @@ private Q_SLOTS:
         QFETCH(QPoint, expected);
         QFETCH(QList<QRect>, areas);
         Window window;
-        window.setFlags(Qt::Window | Qt::FramelessWindowHint);
-        window.resize(300, 200);
-        const QPoint cursor(700, 500); // Deterministic input without access to the desktop pointer.
-        const QPoint initial = cursor - QPoint(100, 20);
-        window.setPosition(initial);
-        auto manipulator = new Manipulator(&window, cursor);
+        auto manipulator = new Manipulator(&window, Window::initialCursor);
         QPointer<Manipulator> guard(manipulator);
         manipulator->areas = {QRect(0, -900, 1000, 800)};
-        mouse(&window, QEvent::MouseMove, cursor + destination - initial);
+        window.drag(QEvent::MouseMove, destination);
         QCOMPARE(window.position(), destination);
         QCOMPARE(window.moves, 0); // The production filter consumed the move.
         QCOMPARE(manipulator->queries, 0);
         // Changes of the screens and the work area are read at the release.
         manipulator->areas = areas;
-        mouse(&window, QEvent::MouseButtonRelease, cursor + destination - initial);
+        window.drag(QEvent::MouseButtonRelease, destination);
         QCOMPARE(window.position(), expected);
         QCOMPARE(window.releases, 1); // Release still reaches the window.
         QCOMPARE(manipulator->queries, 1);
-        mouse(&window, QEvent::MouseMove, cursor + QPoint(600, 600));
+        window.drag(QEvent::MouseMove, Window::initial + QPoint(600, 600));
         QCOMPARE(window.position(), expected);
         QCOMPARE(window.moves, 1); // A completed filter does not intercept input.
-        mouse(&window, QEvent::MouseButtonRelease, cursor);
+        window.drag(QEvent::MouseButtonRelease, Window::initial);
         QCOMPARE(manipulator->queries, 1);
         QCOMPARE(window.releases, 2);
         QCoreApplication::sendPostedEvents(manipulator, QEvent::DeferredDelete);
@@ -96,19 +121,14 @@ private Q_SLOTS:
 
     void realScreenProvider() {
         Window window;
-        window.setFlags(Qt::Window | Qt::FramelessWindowHint);
-        window.resize(300, 200);
         QVERIFY(window.screen());
         const QRect available = window.screen()->availableGeometry();
         QVERIFY(available.width() > 200 && available.height() > 100);
-        const QPoint cursor(700, 500);
-        const QPoint initial = cursor - QPoint(100, 20);
-        window.setPosition(initial);
-        auto manipulator = new QWK::WindowMoveManipulator(&window, cursor);
+        auto manipulator = new QWK::WindowMoveManipulator(&window, Window::initialCursor);
         QPointer<QObject> guard(manipulator);
         const QPoint destination = available.topLeft() + QPoint(30, 30);
-        mouse(&window, QEvent::MouseMove, cursor + destination - initial);
-        mouse(&window, QEvent::MouseButtonRelease, cursor + destination - initial);
+        window.drag(QEvent::MouseMove, destination);
+        window.drag(QEvent::MouseButtonRelease, destination);
         QCOMPARE(window.position(), destination);
         QCOMPARE(window.releases, 1);
         QCoreApplication::sendPostedEvents(manipulator, QEvent::DeferredDelete);
@@ -121,11 +141,12 @@ private Q_SLOTS:
         delete window;
         QVERIFY(manipulator.isNull());
     }
+
+private:
+    Q_DISABLE_COPY_MOVE(WindowMoveTest)
 };
 
-int main(int argc, char **argv) {
-    QGuiApplication app(argc, argv);
-    WindowMoveTest test;
-    return QTest::qExec(&test, argc, argv);
-}
+WindowMoveTest::~WindowMoveTest() = default;
+
+QTEST_MAIN(WindowMoveTest)
 #include "tst_windowmove.moc"

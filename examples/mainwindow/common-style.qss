@@ -1,0 +1,101 @@
+/*
+ * Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/* Title label */
+
+QWK--TitleBar>QLabel#qwk-title-label {
+    padding: 0;
+    border: none;
+    color: #ECECEC;
+    background-color: transparent;
+    min-height: 28px;
+}
+
+
+/* System buttons */
+
+QWK--TitleBar>QToolButton {
+    qproperty-iconSize: 12px 12px;
+    min-width: 50px;
+    border: none;
+    padding: 0;
+    background-color: transparent;
+}
+
+QWK--TitleBar>QToolButton#qwk-close-button:hover,
+QWK--TitleBar>QToolButton#qwk-close-button:pressed {
+    background-color: #e81123;
+}
+
+
+/* Icon button */
+
+QWK--TitleBar>QToolButton#qwk-icon-button {
+    qproperty-iconSize: 18px 18px;
+    min-width: 40px;
+}
+
+
+/* Menu Bar */
+
+QMenuBar {
+    background-color: transparent;
+    border: none;
+}
+
+QMenuBar>QToolButton#qt_menubar_ext_button {
+    qproperty-icon: url(":/window-bar/more-line.svg");
+}
+
+QMenuBar>QToolButton#qt_menubar_ext_button:hover,
+QMenuBar>QToolButton#qt_menubar_ext_button:pressed,
+QMenuBar::item:selected {
+    background-color: rgba(255, 255, 255, 10%);
+}
+
+QMenuBar::item {
+    border: none;
+    padding: 8px 12px;
+}
+
+
+/* Menu */
+
+QMenu {
+    padding: 4px;
+}
+
+QMenu::indicator {
+    left: 6px;
+    width: 20px;
+    height: 20px;
+}
+
+QMenu::icon {
+    left: 6px;
+}
+
+QMenu::item {
+    background: transparent;
+    padding: 6px 24px;
+}
+
+QMenu::separator {
+    height: 2px;
+    margin: 6px 0;
+}
+
+
+/* Window */
+
+MainWindow[custom-style=true] {
+    background-color: transparent;
+}
+
+QWidget#clock-widget {
+    font-size: 75px;
+    font-weight: bold;
+    background-color: transparent;
+}

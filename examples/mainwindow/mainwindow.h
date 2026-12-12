@@ -4,41 +4,42 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#ifndef MAINWINDOW_H
-#define MAINWINDOW_H
+#pragma once
 
 #include <QtWidgets/QMainWindow>
 
+#include "../shared/windowoptions.h"
+
+QT_BEGIN_NAMESPACE
+class QMenuBar;
+QT_END_NAMESPACE
+
 namespace QWK {
-    class WidgetWindowAgent;
-    class StyleAgent;
+    class WidgetChrome;
 }
 
-class MainWindow : public QMainWindow {
+/*
+ * Main window of the example with the ready-made title bar of QWindowKit, a menu bar inside the
+ * title bar, a light and a dark theme, and a menu of the native effects of the platform.
+ */
+class MainWindow final : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
-    enum Theme {
+    enum Theme : int {
         Dark,
         Light,
     };
     Q_ENUM(Theme)
 
-Q_SIGNALS:
-    void themeChanged();
-
-protected:
-    bool event(QEvent *event) override;
-
 private:
-    void installWindowAgent();
+    QMenuBar *createMenuBar(const QList<WindowOption<QWK::WindowChrome::Effect>> &effects);
     void loadStyleSheet(Theme theme);
 
-    Theme currentTheme{};
+    QWK::WidgetChrome *chrome = nullptr;
+    Theme currentTheme = Dark;
 
-    QWK::WidgetWindowAgent *windowAgent;
+    Q_DISABLE_COPY_MOVE(MainWindow)
 };
-
-#endif // MAINWINDOW_H

@@ -1,22 +1,8 @@
 # Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
 # SPDX-License-Identifier: Apache-2.0
 
-# Inspect the generated CTest registrations, including every enabled subdirectory.
-# CTest JSON and string(JSON) are available with the project's CMake 3.19 minimum.
-if(NOT DEFINED BUILD_DIR OR "${BUILD_DIR}" STREQUAL "")
-    message(FATAL_ERROR "BUILD_DIR is required")
-endif()
-execute_process(COMMAND "${CMAKE_CTEST_COMMAND}" --test-dir "${BUILD_DIR}"
-    -C "${BUILD_CONFIG}" --show-only=json-v1
-    RESULT_VARIABLE result OUTPUT_VARIABLE manifest ERROR_VARIABLE error TIMEOUT 30)
-if(NOT "${result}" STREQUAL "0")
-    message(FATAL_ERROR "Could not inspect CTest timeouts (${result}): ${error}")
-endif()
-string(JSON count LENGTH "${manifest}" tests)
-if(count EQUAL 0)
-    message(FATAL_ERROR "No tests registered; timeout policy cannot be verified")
-endif()
-math(EXPR last "${count} - 1")
+include("${CMAKE_CURRENT_LIST_DIR}/ReadTests.cmake")
+
 foreach(index RANGE 0 ${last})
     string(JSON name GET "${manifest}" tests ${index} name)
     string(JSON property_count LENGTH "${manifest}" tests ${index} properties)

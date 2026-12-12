@@ -9,17 +9,10 @@
 namespace QWK {
 
     SharedEventFilter::SharedEventFilter() = default;
-
-    SharedEventFilter::~SharedEventFilter() {
-        if (m_sharedDispatcher)
-            m_sharedDispatcher->removeSharedEventFilter(this);
-    }
+    SharedEventFilter::~SharedEventFilter() = default;
 
     SharedEventDispatcher::SharedEventDispatcher() = default;
-
-    SharedEventDispatcher::~SharedEventDispatcher() {
-        m_sharedDispatch.detach(&SharedEventFilter::m_sharedDispatcher);
-    }
+    SharedEventDispatcher::~SharedEventDispatcher() = default;
 
     bool SharedEventDispatcher::sharedDispatch(QObject *obj, QEvent *event) {
         return m_sharedDispatch.dispatch([obj, event](SharedEventFilter *filter) {
@@ -28,11 +21,11 @@ namespace QWK {
     }
 
     void SharedEventDispatcher::installSharedEventFilter(SharedEventFilter *filter) {
-        m_sharedDispatch.install(filter, this, &SharedEventFilter::m_sharedDispatcher);
+        m_sharedDispatch.install(filter);
     }
 
     void SharedEventDispatcher::removeSharedEventFilter(SharedEventFilter *filter) {
-        m_sharedDispatch.remove(filter, &SharedEventFilter::m_sharedDispatcher);
+        m_sharedDispatch.remove(filter);
     }
 
 }

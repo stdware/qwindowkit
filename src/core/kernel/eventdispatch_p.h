@@ -3,20 +3,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#ifndef EVENTDISPATCH_P_H
-#define EVENTDISPATCH_P_H
+#pragma once
 
 /*
  * Private header of QWindowKit. The header is not part of the QWindowKit API and can change or
  * be removed in any version without notice.
  */
 
-#include <algorithm>
-#include <memory>
-#include <utility>
-
 #include <QtCore/QList>
 #include <QtCore/QVarLengthArray>
+
+#include <algorithm>
+#include <atomic>
+#include <memory>
+#include <utility>
 
 namespace QWK {
 
@@ -24,51 +24,61 @@ namespace QWK {
 
         /*
          * Registration, nested iteration and lifetime state shared by NativeEventDispatcher
-         * and SharedEventDispatcher. The owner pointer of a filter is the member specified by
-         * the owner argument, therefore one filter object can be registered with one native and
-         * one shared dispatcher independently.
+         * and SharedEventDispatcher. The two filter bases have independent owner pointers.
          */
         template <class Filter>
         class EventDispatchState {
         public:
             EventDispatchState() = default;
 
-            // Appends the filter. Rejects a null filter and a filter that already has an owner.
-            template <class Dispatcher>
-            void install(Filter *filter, Dispatcher *dispatcher, Dispatcher *Filter::*owner) {
-                if (!filter || filter->*owner)
-                    return;
-                m_filters.append(filter);
-                filter->*owner = dispatcher;
+            /** @brief Registration of a filter in at most one dispatcher of this type. */
+            class Registration {
+            protected:
+                Registration() = default;
+                ~Registration() {
+                    if (m_owner)
+                        m_owner->remove(this);
+                }
+
+                [[nodiscard]] bool isRegistered() const {
+                    return m_owner != nullptr;
+                }
+
+            private:
+                friend class EventDispatchState;
+                static inline std::atomic<quint64> serial = 0;
+                EventDispatchState *m_owner = nullptr;
+                const quint64 m_identity = serial.fetch_add(1, std::memory_order_relaxed);
+
+                Q_DISABLE_COPY_MOVE(Registration)
+            };
+
+            ~EventDispatchState() {
+                *m_alive = false;
+                for (Registration *filter : std::as_const(m_filters)) {
+                    if (filter)
+                        filter->m_owner = nullptr;
+                }
             }
 
-            /*
-             * Removes the filter if it is registered here. During a dispatch, the entry becomes
-             * a null tombstone, which keeps the indexes of all active frames valid.
-             */
-            template <class Dispatcher>
-            void remove(Filter *filter, Dispatcher *Filter::*owner) {
-                const qsizetype index = m_filters.indexOf(filter);
-                if (index < 0)
+            void install(Filter *filter) {
+                if (!filter || filter->m_owner)
                     return;
+                m_filters.append(filter);
+                filter->m_owner = this;
+            }
+
+            // A tombstone keeps the indexes of all active frames valid until dispatch ends.
+            void remove(Registration *filter) {
+                if (!filter || filter->m_owner != this)
+                    return;
+                const qsizetype index = m_filters.indexOf(filter);
+                Q_ASSERT(index >= 0);
                 if (m_depth > 0)
                     m_filters[index] = nullptr;
                 else
                     m_filters.removeAt(index);
-                filter->*owner = nullptr;
-            }
-
-            /*
-             * Marks the owning dispatcher as destroyed and detaches all filters. The owning
-             * dispatcher calls this function in its destructor.
-             */
-            template <class Dispatcher>
-            void detach(Dispatcher *Filter::*owner) {
-                *m_alive = false;
-                for (Filter *filter : std::as_const(m_filters)) {
-                    if (filter)
-                        filter->*owner = nullptr;
-                }
+                filter->m_owner = nullptr;
             }
 
             /*
@@ -100,15 +110,16 @@ namespace QWK {
                 const auto alive = m_alive;
                 ++m_depth;
                 bool filtered = false;
-                QVarLengthArray<Filter *, 8> invoked;
+                // A new filter can occupy the address of a previously invoked filter.
+                QVarLengthArray<quint64, 8> invoked;
                 for (qsizetype i = 0; i < m_filters.size(); ++i) {
-                    Filter *filter = m_filters.at(i);
-                    if (!filter ||
-                        std::find(invoked.cbegin(), invoked.cend(), filter) != invoked.cend())
+                    Registration *filter = m_filters.at(i);
+                    if (!filter || std::find(invoked.cbegin(), invoked.cend(),
+                                             filter->m_identity) != invoked.cend())
                         continue;
-                    invoked.append(filter);
-                    const bool consumed = callback(filter);
-                    if (!*alive)
+                    invoked.append(filter->m_identity);
+                    const bool consumed = callback(static_cast<Filter *>(filter));
+                    if (!*alive) [[unlikely]]
                         return true;
                     if (consumed) {
                         filtered = true;
@@ -121,25 +132,23 @@ namespace QWK {
             }
 
             // Returns whether no filter is registered, counting tombstones as registered.
-            bool isEmpty() const {
+            [[nodiscard]] bool isEmpty() const {
                 return m_filters.isEmpty();
             }
 
             // Returns whether no dispatch is active and no filter is registered.
-            bool isIdleAndEmpty() const {
+            [[nodiscard]] bool isIdleAndEmpty() const {
                 return m_depth == 0 && m_filters.isEmpty();
             }
 
         private:
-            QList<Filter *> m_filters;
+            QList<Registration *> m_filters;
             int m_depth = 0;
             std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 
-            Q_DISABLE_COPY(EventDispatchState)
+            Q_DISABLE_COPY_MOVE(EventDispatchState)
         };
 
     }
 
 }
-
-#endif // EVENTDISPATCH_P_H

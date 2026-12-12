@@ -1,0 +1,8 @@
+# Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+# SPDX-License-Identifier: Apache-2.0
+
+QT.@_key@.name = @_target@
+QT.@_key@.depends = @_depends@
+QT.@_key@.module_config = v2
+QT.@_key@.CONFIG = qwindowkit
+QT_MODULES += @_key@

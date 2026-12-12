@@ -5,7 +5,6 @@
 # Writes a configuration header of numerical feature definitions at configure time.
 #
 # qwk_generate_config_header(<file>
-#     GUARD <macro>
 #     FEATURES <variable...>
 # )
 #
@@ -22,7 +21,7 @@
 #]]
 function(qwk_generate_config_header _file)
     set(options)
-    set(oneValueArgs GUARD)
+    set(oneValueArgs)
     set(multiValueArgs FEATURES)
     cmake_parse_arguments(FUNC "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
 
@@ -30,10 +29,6 @@ function(qwk_generate_config_header _file)
         message(FATAL_ERROR
             "qwk_generate_config_header: unknown arguments: ${FUNC_UNPARSED_ARGUMENTS}"
         )
-    endif()
-
-    if(NOT FUNC_GUARD)
-        message(FATAL_ERROR "qwk_generate_config_header: GUARD is required")
     endif()
 
     set(_definitions)
@@ -59,12 +54,9 @@ function(qwk_generate_config_header _file)
  * SHA256: ${_hash}
  */
 
-#ifndef ${FUNC_GUARD}
-#define ${FUNC_GUARD}
+#pragma once
 
-${_definitions}
-#endif // ${FUNC_GUARD}
-")
+${_definitions}")
 
     qwk_write_if_different("${_file}" "${_content}")
 endfunction()

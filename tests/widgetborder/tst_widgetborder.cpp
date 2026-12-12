@@ -3,48 +3,38 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#include <functional>
-#include <QtCore/QFile>
-#include <QtCore/QProcess>
-#include <QtCore/QTemporaryDir>
 #include <QtCore/qscopeguard.h>
 #include <QtGui/QExposeEvent>
 #include <QtTest/QTest>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QWidget>
-#include <QWKCore/private/windowagentbase_p.h>
-#include <QWKWidgets/widgetwindowagent.h>
+#include <QWKCore/private/backendregistry_p.h>
+#include <QWKCore/private/platformbackend_p.h>
+#include <QWKCore/private/windows10border_p.h>
+#include <QWKWidgets/widgetchrome.h>
+
+#include <functional>
+
+#include "../shared/childprocess.h"
+#include "../shared/offscreenwarnings.h"
+#include "../shared/borderbackend.h"
+
+using namespace Qt::StringLiterals;
 
 namespace {
-    bool childProcess = false;
-    int draws = 0;
 
-    class Context : public QWK::AbstractWindowContext {
+    auto &backend = QwkTest::borderInstance<QwkTest::BorderBackend>;
+
+    /**
+     * @brief Window that counts its update requests and runs an action during each, which lets a
+     *        test change the window chrome while the border is painted.
+     */
+    class Widget final : public QWidget {
+        Q_OBJECT
     public:
-        QVariant windowAttribute(const QString &key) const override {
-            if (key == QStringLiteral("win10-border-needed"))
-                return true;
-            return AbstractWindowContext::windowAttribute(key);
-        }
-        void drawWindows10BorderNative() override {
-            ++draws;
-        }
-    protected:
-        void winIdChanged(WId, WId) override {}
-        bool windowAttributeChanged(const QString &, const QVariant &) override {
-            return true;
-        }
-    };
+        Widget() = default;
+        ~Widget() override;
 
-    QPointer<Context> context;
-    QWK::AbstractWindowContext *createContext() {
-        auto result = new Context;
-        context = result;
-        return result;
-    }
-
-    class Widget : public QWidget {
-    public:
         std::function<void()> updateAction;
         int updates = 0;
         bool event(QEvent *event) override {
@@ -57,10 +47,23 @@ namespace {
             }
             return QWidget::event(event);
         }
+
+    private:
+        Q_DISABLE_COPY_MOVE(Widget)
     };
 
-    class Filter : public QObject {
+    Widget::~Widget() = default;
+
+    /**
+     * @brief Event filter that runs an action for events of one type and returns its result, which
+     *        lets a test act inside the event delivery.
+     */
+    class Filter final : public QObject {
+        Q_OBJECT
     public:
+        Filter() = default;
+        ~Filter() override;
+
         QEvent::Type type = QEvent::User;
         std::function<bool()> action;
         int calls = 0;
@@ -71,72 +74,75 @@ namespace {
             const auto callback = action;
             return callback();
         }
+
+    private:
+        Q_DISABLE_COPY_MOVE(Filter)
     };
 
-    class Tail : public QWK::SharedEventFilter {
+    Filter::~Filter() = default;
+
+    /**
+     * @brief Shared event filter installed after the border handler, which counts the expose
+     *        events that reach the end of the filter chain.
+     */
+    class Tail final : public QWK::SharedEventFilter {
     public:
+        Tail() = default;
+        ~Tail() override;
+
         int calls = 0;
         bool sharedEventFilter(QObject *, QEvent *event) override {
             if (event->type() == QEvent::Expose)
                 ++calls;
             return false;
         }
+
+    private:
+        Q_DISABLE_COPY_MOVE(Tail)
     };
+
+    Tail::~Tail() = default;
+
 }
 
-class WidgetBorderTest : public QObject {
+class WidgetBorderTest final : public QObject {
     Q_OBJECT
+public:
+    WidgetBorderTest() = default;
+    ~WidgetBorderTest() override;
+
 private Q_SLOTS:
+    void initTestCase() {
+        QwkTest::dropOffscreenPlatformWarnings();
+    }
+
     void forwarding_data() {
         QTest::addColumn<bool>("expose");
         QTest::addColumn<QString>("action");
         for (bool expose : {false, true}) {
-            for (const QString &action : {QString("normal"), QString("consume"),
-                                         QString("delete-agent"), QString("delete-window"),
-                                         QString("delete-window-keep-agent"), QString("nested-delete")}) {
-                const auto tag = ((expose ? "expose-" : "update-") + action).toLatin1();
+            for (const QString &action : {u"normal"_s, u"consume"_s, u"delete-chrome"_s,
+                                          u"delete-window"_s, u"nested-delete"_s}) {
+                const auto tag = ((expose ? u"expose-"_s : u"update-"_s) + action).toUtf8();
                 QTest::newRow(tag.constData()) << expose << action;
             }
         }
-        QTest::newRow("update-delete-agent-in-event") << false << QString("delete-agent-in-event");
+        QTest::newRow("update-delete-chrome-in-event") << false << u"delete-chrome-in-event"_s;
     }
 
     void forwarding() {
-        if (!childProcess) {
-            QTemporaryDir reports;
-            QVERIFY(reports.isValid());
-            const auto reportPath = reports.filePath("child.txt");
-            QProcess child;
-            child.setProcessChannelMode(QProcess::MergedChannels);
-            child.start(QCoreApplication::applicationFilePath(),
-                        {"--child", QString("forwarding:%1").arg(QTest::currentDataTag()),
-                         "-o", reportPath + ",txt"});
-            QVERIFY(child.waitForStarted(2000));
-            const bool finished = child.waitForFinished(5000);
-            if (!finished) {
-                child.kill();
-                child.waitForFinished(1000);
-            }
-            QFile report(reportPath);
-            const auto output = child.readAll() + (report.open(QIODevice::ReadOnly)
-                ? report.readAll() : report.errorString().toUtf8());
-            QVERIFY2(finished, output.constData());
-            QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0,
-                     output.constData());
+        if (QwkTest::runInChildProcess())
             return;
-        }
 
         QFETCH(bool, expose);
         QFETCH(QString, action);
-        QCOMPARE(QGuiApplication::platformName(), QStringLiteral("offscreen"));
-        const auto previousFactory = QWK::WindowAgentBasePrivate::windowContextFactoryMethod;
-        QWK::WindowAgentBasePrivate::windowContextFactoryMethod = createContext;
-        const auto restoreFactory = qScopeGuard([&] {
-            QWK::WindowAgentBasePrivate::windowContextFactoryMethod = previousFactory;
-        });
+        QCOMPARE(QGuiApplication::platformName(), u"offscreen"_s);
+        const QWK::BackendOverride selection(QwkTest::borderDescriptor<QwkTest::BorderBackend>);
         QPointer<Widget> widget = new Widget;
-        QPointer<QWK::WidgetWindowAgent> agent;
-        const auto cleanup = qScopeGuard([&] { delete agent.data(); delete widget.data(); });
+        QPointer<QWK::WindowChrome> chrome;
+        const auto cleanup = qScopeGuard([&] {
+            delete chrome.data();
+            delete widget.data();
+        });
         widget->resize(240, 120);
         widget->winId();
         auto window = widget->windowHandle();
@@ -150,15 +156,15 @@ private Q_SLOTS:
         Filter remaining;
         remaining.type = expose ? QEvent::Expose : QEvent::UpdateRequest;
         QObject *receiver = expose ? static_cast<QObject *>(window) : widget.data();
-        // Runs after the production border and the context.
+        // Runs after the production border and the window chrome.
         receiver->installEventFilter(&remaining);
-        agent = new QWK::WidgetWindowAgent(action == "delete-window-keep-agent" ? nullptr : widget.data());
-        QVERIFY(agent->setup(widget));
-        QVERIFY(context);
+        chrome = QWK::WidgetChrome::of(widget);
+        QVERIFY(backend);
         Tail tail;
-        context->installSharedEventFilter(&tail);
+        backend->installSharedEventFilter(&tail);
         widget->updates = 0;
-        draws = 0;
+        const auto draws = backend->draws;
+        *draws = 0;
         bool nested = false;
         auto send = [&] {
             if (expose) {
@@ -169,15 +175,15 @@ private Q_SLOTS:
             return QCoreApplication::sendEvent(widget, &event);
         };
         remaining.action = [&] {
-            if (action == "delete-agent") {
-                delete agent.data();
+            if (action == u"delete-chrome") {
+                delete chrome.data();
                 return false; // A surviving receiver must still receive its event once.
             }
-            if (action.startsWith("delete-window")) {
+            if (action.startsWith(u"delete-window")) {
                 delete widget.data();
                 return true;
             }
-            if (action == "nested-delete") {
+            if (action == u"nested-delete") {
                 if (!nested) {
                     nested = true;
                     send();
@@ -186,37 +192,34 @@ private Q_SLOTS:
                 }
                 return true;
             }
-            return action == "consume";
+            return action == u"consume";
         };
-        if (action == "delete-agent-in-event")
-            widget->updateAction = [&] { delete agent.data(); };
+        if (action == u"delete-chrome-in-event")
+            widget->updateAction = [&] { delete chrome.data(); };
 
         QVERIFY(send());
-        QCOMPARE(remaining.calls, action == "nested-delete" ? 2 : 1);
-        QCOMPARE(draws, action == "normal" || action == "consume" ? 1 : 0);
+        QCOMPARE(remaining.calls, action == u"nested-delete" ? 2 : 1);
+        QCOMPARE(*draws, action == u"normal" || action == u"consume" ? 1 : 0);
         QCOMPARE(tail.calls, 0); // The forwarded expose must never continue down the shared list.
-        if (action.contains("window") || action == "nested-delete")
+        if (action.contains(u"window") || action == u"nested-delete")
             QVERIFY(!widget);
         else if (!expose)
-            QCOMPARE(widget->updates, action == "consume" ? 0 : 1);
-        if (action == "delete-window-keep-agent") {
-            QVERIFY(agent);
-            QVERIFY(context);
-            QVERIFY(!context->window());
-        } else if (action != "normal" && action != "consume") {
-            QVERIFY(!agent);
-            QVERIFY(!context);
+            QCOMPARE(widget->updates, action == u"consume" ? 0 : 1);
+        if (action != u"normal" && action != u"consume") {
+            QVERIFY(!chrome);
+            QVERIFY(!backend);
         }
     }
+
+private:
+    Q_DISABLE_COPY_MOVE(WidgetBorderTest)
 };
+
+WidgetBorderTest::~WidgetBorderTest() = default;
 
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
-    app.setQuitOnLastWindowClosed(false);
-    auto arguments = app.arguments();
-    childProcess = arguments.removeAll("--child") > 0;
-    WidgetBorderTest test;
-    return QTest::qExec(&test, arguments);
+    return QwkTest::runWindowTest<WidgetBorderTest>(app);
 }
 
 #include "tst_widgetborder.moc"

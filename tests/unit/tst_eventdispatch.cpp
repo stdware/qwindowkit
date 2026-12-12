@@ -3,74 +3,25 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#include <functional>
-#include <memory>
-
 #include <QtCore/QAbstractEventDispatcher>
 #include <QtTest/QTest>
-#include <QWKCore/private/nativeeventfilter_p.h>
-#include <QWKCore/private/sharedeventfilter_p.h>
+#include "../shared/dispatchfilter.h"
+
+#include <functional>
+#include <memory>
+#include <optional>
+
+using namespace Qt::StringLiterals;
 
 namespace {
     /*
      * The adapters only select the production dispatcher. All expected call sequences below are
      * literal values, independent of the list and depth implementation of the dispatcher.
      */
-    class Filter : public QWK::SharedEventFilter, public QWK::NativeEventFilter {
-    public:
-        std::function<bool()> callback = [] { return false; };
-        QObject *objectSeen = nullptr;
-        QEvent *eventSeen = nullptr;
-        QByteArray typeSeen;
-        void *messageSeen = nullptr;
-        QT_NATIVE_EVENT_RESULT_TYPE *resultSeen = nullptr;
+    using Filter = QwkTest::DispatchFilter;
 
-        bool sharedEventFilter(QObject *object, QEvent *event) override {
-            objectSeen = object;
-            eventSeen = event;
-            auto action = callback; // A callback may destroy this filter, including callback.
-            return action();
-        }
-        bool nativeEventFilter(const QByteArray &type, void *message,
-                               QT_NATIVE_EVENT_RESULT_TYPE *result) override {
-            typeSeen = type;
-            messageSeen = message;
-            resultSeen = result;
-            auto action = callback;
-            return action();
-        }
-        bool detached() const { return !m_sharedDispatcher && !m_nativeDispatcher; }
-    };
-
-    class Dispatcher {
-    public:
-        explicit Dispatcher(bool native) : native(native) {}
-        void install(Filter *filter) {
-            if (native)
-                nativeDispatcher.installNativeEventFilter(filter);
-            else
-                sharedDispatcher.installSharedEventFilter(filter);
-        }
-        void remove(Filter *filter) {
-            if (native)
-                nativeDispatcher.removeNativeEventFilter(filter);
-            else
-                sharedDispatcher.removeSharedEventFilter(filter);
-        }
-        bool dispatch() {
-            return native ? nativeDispatcher.nativeDispatch("unit-test", &message, &result)
-                          : sharedDispatcher.sharedDispatch(&object, &event);
-        }
-        QObject object;
-        QEvent event{QEvent::User};
-        int message = 17;
-        QT_NATIVE_EVENT_RESULT_TYPE result = 0;
-
-    private:
-        bool native;
-        QWK::NativeEventDispatcher nativeDispatcher;
-        QWK::SharedEventDispatcher sharedDispatcher;
-    };
+    using QwkTest::Dispatcher;
+    using QwkTest::record;
 
     void dispatcherRows() {
         QTest::addColumn<bool>("native");
@@ -78,28 +29,43 @@ namespace {
         QTest::newRow("native") << true;
     }
 
-    class AppFilter : public QWK::AppNativeEventFilter {
+    class AppFilter final : public QWK::AppNativeEventFilter {
     public:
+        AppFilter() = default;
+        ~AppFilter() override;
+
         std::function<bool()> callback;
-        bool nativeEventFilter(const QByteArray &type, void *, QT_NATIVE_EVENT_RESULT_TYPE *) override {
+        bool nativeEventFilter(const QByteArray &type, void *, qintptr *) override {
             if (type != "qwk-unit-test")
                 return false;
             auto action = callback;
             return action();
         }
+
+    private:
+        Q_DISABLE_COPY_MOVE(AppFilter)
     };
 
+    AppFilter::~AppFilter() = default;
+
     bool dispatchAppEvent() {
-        QT_NATIVE_EVENT_RESULT_TYPE result = 0;
+        qintptr result = 0;
         int message = 0;
-        return QAbstractEventDispatcher::instance()->filterNativeEvent("qwk-unit-test", &message, &result);
+        return QAbstractEventDispatcher::instance()->filterNativeEvent("qwk-unit-test", &message,
+                                                                       &result);
     }
 }
 
-class EventDispatchTest : public QObject {
+class EventDispatchTest final : public QObject {
     Q_OBJECT
+public:
+    EventDispatchTest() = default;
+    ~EventDispatchTest() override;
+
 private Q_SLOTS:
-    void argumentsAndEmpty_data() { dispatcherRows(); }
+    void argumentsAndEmpty_data() {
+        dispatcherRows();
+    }
     void argumentsAndEmpty() {
         QFETCH(bool, native);
         Dispatcher dispatcher(native);
@@ -114,43 +80,75 @@ private Q_SLOTS:
         };
         QVERIFY(dispatcher.dispatch());
         if (native) {
-            QCOMPARE(filter.typeSeen, QByteArray("unit-test"));
+            QCOMPARE(filter.typeSeen, "unit-test"_ba);
             QCOMPARE(filter.messageSeen, static_cast<void *>(&dispatcher.message));
             QCOMPARE(filter.resultSeen, &dispatcher.result);
-            QCOMPARE(dispatcher.result, QT_NATIVE_EVENT_RESULT_TYPE(73));
+            QCOMPARE(dispatcher.result, qintptr(73));
         } else {
             QCOMPARE(filter.objectSeen, &dispatcher.object);
             QCOMPARE(filter.eventSeen, &dispatcher.event);
         }
     }
 
-    void orderAndConsumption_data() { dispatcherRows(); }
+    void orderAndConsumption_data() {
+        dispatcherRows();
+    }
     void orderAndConsumption() {
         QFETCH(bool, native);
         Dispatcher dispatcher(native);
         Filter a, b, c;
         QString calls;
         bool consume = true;
-        a.callback = [&] { calls += 'A'; return false; };
-        b.callback = [&] { calls += 'B'; return consume; };
-        c.callback = [&] { calls += 'C'; return false; };
+        a.callback = record(calls, u'A');
+        b.callback = [&] {
+            calls += u'B';
+            return consume;
+        };
+        c.callback = record(calls, u'C');
         for (auto *filter : {&a, &b, &c})
             dispatcher.install(filter);
         QVERIFY(dispatcher.dispatch());
-        QCOMPARE(calls, QStringLiteral("AB"));
+        QCOMPARE(calls, u"AB"_s);
         calls.clear();
         consume = false;
         QVERIFY(!dispatcher.dispatch());
-        QCOMPARE(calls, QStringLiteral("ABC"));
+        QCOMPARE(calls, u"ABC"_s);
     }
 
-    void registrationAndTransfer_data() { dispatcherRows(); }
+    void replacementAtSameAddress_data() {
+        dispatcherRows();
+    }
+    void replacementAtSameAddress() {
+        QFETCH(bool, native);
+        Dispatcher dispatcher(native);
+        QString calls;
+        std::optional<Filter> slot = std::nullopt;
+        slot.emplace().callback = record(calls, u'A');
+        Filter replacement;
+        replacement.callback = [&] {
+            calls += u'B';
+            slot.emplace().callback = record(calls, u'C');
+            dispatcher.install(&*slot);
+            return false;
+        };
+        dispatcher.install(&*slot);
+        dispatcher.install(&replacement);
+        QVERIFY(!dispatcher.dispatch());
+        QCOMPARE(calls, u"ABC"_s);
+    }
+
+    void registrationAndTransfer_data() {
+        dispatcherRows();
+    }
     void registrationAndTransfer() {
         QFETCH(bool, native);
         Dispatcher first(native), second(native);
         Filter filter;
         int calls = 0;
-        filter.callback = [&] { ++calls; return false; };
+        filter.callback = [&] {
+            ++calls;
+            return false;
+        };
         first.install(&filter);
         first.install(&filter);
         second.install(&filter); // One dispatcher owns the registration at a time.
@@ -168,81 +166,109 @@ private Q_SLOTS:
         QCOMPARE(calls, 2);
     }
 
-    void removeSelf_data() { dispatcherRows(); }
+    void removeSelf_data() {
+        dispatcherRows();
+    }
     void removeSelf() {
         QFETCH(bool, native);
         Dispatcher dispatcher(native);
         Filter a, b;
         QString calls;
-        a.callback = [&] { calls += 'A'; dispatcher.remove(&a); return false; };
-        b.callback = [&] { calls += 'B'; return false; };
+        a.callback = [&] {
+            calls += u'A';
+            dispatcher.remove(&a);
+            // A null filter must not match the tombstone of a removed registration.
+            dispatcher.remove(nullptr);
+            return false;
+        };
+        b.callback = record(calls, u'B');
         dispatcher.install(&a);
         dispatcher.install(&b);
         QVERIFY(!dispatcher.dispatch());
-        QCOMPARE(calls, QStringLiteral("AB"));
+        QCOMPARE(calls, u"AB"_s);
         QVERIFY(a.detached());
         calls.clear();
         dispatcher.dispatch();
-        QCOMPARE(calls, QStringLiteral("B"));
+        QCOMPARE(calls, u"B"_s);
     }
 
-    void destroyNext_data() { dispatcherRows(); }
+    void destroyNext_data() {
+        dispatcherRows();
+    }
     void destroyNext() {
         QFETCH(bool, native);
         Dispatcher dispatcher(native);
         Filter a, c;
         auto b = std::make_unique<Filter>();
         QString calls;
-        a.callback = [&] { calls += 'A'; b.reset(); return false; };
-        b->callback = [&] { calls += 'B'; return false; };
-        c.callback = [&] { calls += 'C'; return false; };
+        a.callback = [&] {
+            calls += u'A';
+            b.reset();
+            return false;
+        };
+        b->callback = record(calls, u'B');
+        c.callback = record(calls, u'C');
         dispatcher.install(&a);
         dispatcher.install(b.get());
         dispatcher.install(&c);
         dispatcher.dispatch();
-        QCOMPARE(calls, QStringLiteral("AC"));
+        QCOMPARE(calls, u"AC"_s);
         calls.clear();
         dispatcher.dispatch();
-        QCOMPARE(calls, QStringLiteral("AC"));
+        QCOMPARE(calls, u"AC"_s);
     }
 
-    void destroySelfAndConsume_data() { dispatcherRows(); }
+    void destroySelfAndConsume_data() {
+        dispatcherRows();
+    }
     void destroySelfAndConsume() {
         QFETCH(bool, native);
         Dispatcher dispatcher(native);
         auto a = std::make_unique<Filter>();
         Filter b;
         QString calls;
-        a->callback = [&] { calls += 'A'; a.reset(); return true; };
-        b.callback = [&] { calls += 'B'; return false; };
+        a->callback = [&] {
+            calls += u'A';
+            a.reset();
+            return true;
+        };
+        b.callback = record(calls, u'B');
         dispatcher.install(a.get());
         dispatcher.install(&b);
         QVERIFY(dispatcher.dispatch());
-        QCOMPARE(calls, QStringLiteral("A"));
+        QCOMPARE(calls, u"A"_s);
         calls.clear();
         QVERIFY(!dispatcher.dispatch());
-        QCOMPARE(calls, QStringLiteral("B"));
+        QCOMPARE(calls, u"B"_s);
     }
 
-    void appendDuringDispatch_data() { dispatcherRows(); }
+    void appendDuringDispatch_data() {
+        dispatcherRows();
+    }
     void appendDuringDispatch() {
         QFETCH(bool, native);
         Dispatcher dispatcher(native);
         Filter a, b, c;
         QString calls;
-        a.callback = [&] { calls += 'A'; dispatcher.install(&c); return false; };
-        b.callback = [&] { calls += 'B'; return false; };
-        c.callback = [&] { calls += 'C'; return false; };
+        a.callback = [&] {
+            calls += u'A';
+            dispatcher.install(&c);
+            return false;
+        };
+        b.callback = record(calls, u'B');
+        c.callback = record(calls, u'C');
         dispatcher.install(&a);
         dispatcher.install(&b);
         dispatcher.dispatch();
-        QCOMPARE(calls, QStringLiteral("ABC"));
+        QCOMPARE(calls, u"ABC"_s);
         calls.clear();
         dispatcher.dispatch();
-        QCOMPARE(calls, QStringLiteral("ABC"));
+        QCOMPARE(calls, u"ABC"_s);
     }
 
-    void reinstallDuringDispatch_data() { dispatcherRows(); }
+    void reinstallDuringDispatch_data() {
+        dispatcherRows();
+    }
     void reinstallDuringDispatch() {
         QFETCH(bool, native);
         Dispatcher dispatcher(native);
@@ -251,25 +277,27 @@ private Q_SLOTS:
         int reinstalls = 0;
         // The bound keeps a defective dispatcher from looping until the process deadline.
         a.callback = [&] {
-            calls += 'A';
+            calls += u'A';
             if (reinstalls++ < 8) {
                 dispatcher.remove(&a);
                 dispatcher.install(&a);
             }
             return false;
         };
-        b.callback = [&] { calls += 'B'; return false; };
+        b.callback = record(calls, u'B');
         dispatcher.install(&a);
         dispatcher.install(&b);
         QVERIFY(!dispatcher.dispatch());
-        QCOMPARE(calls, QStringLiteral("AB"));
+        QCOMPARE(calls, u"AB"_s);
         QVERIFY(!a.detached());
         calls.clear();
         QVERIFY(!dispatcher.dispatch());
-        QCOMPARE(calls, QStringLiteral("BA"));
+        QCOMPARE(calls, u"BA"_s);
     }
 
-    void nestedRemoval_data() { dispatcherRows(); }
+    void nestedRemoval_data() {
+        dispatcherRows();
+    }
     void nestedRemoval() {
         QFETCH(bool, native);
         Dispatcher dispatcher(native);
@@ -278,7 +306,7 @@ private Q_SLOTS:
         bool nested = false;
         bool innerConsumed = false;
         a.callback = [&] {
-            calls += nested ? 'a' : 'A';
+            calls += nested ? u'a' : u'A';
             if (!nested) {
                 nested = true;
                 innerConsumed = dispatcher.dispatch();
@@ -287,30 +315,35 @@ private Q_SLOTS:
             return false;
         };
         b.callback = [&] {
-            calls += 'b';
+            calls += u'b';
             dispatcher.remove(&a);
             dispatcher.remove(&b);
             return true;
         };
-        c.callback = [&] { calls += 'C'; return false; };
+        c.callback = record(calls, u'C');
         for (auto *filter : {&a, &b, &c})
             dispatcher.install(filter);
         QVERIFY(!dispatcher.dispatch());
         QVERIFY(innerConsumed);
-        QCOMPARE(calls, QStringLiteral("AabC"));
+        QCOMPARE(calls, u"AabC"_s);
         QVERIFY(a.detached());
         QVERIFY(b.detached());
         calls.clear();
         dispatcher.dispatch();
-        QCOMPARE(calls, QStringLiteral("C"));
+        QCOMPARE(calls, u"C"_s);
     }
 
-    void dispatcherDestroyedFirst_data() { dispatcherRows(); }
+    void dispatcherDestroyedFirst_data() {
+        dispatcherRows();
+    }
     void dispatcherDestroyedFirst() {
         QFETCH(bool, native);
         Filter filter;
         int calls = 0;
-        filter.callback = [&] { ++calls; return false; };
+        filter.callback = [&] {
+            ++calls;
+            return false;
+        };
         {
             Dispatcher dispatcher(native);
             dispatcher.install(&filter);
@@ -323,14 +356,19 @@ private Q_SLOTS:
         QCOMPARE(calls, 1);
     }
 
-    void filterDestroyedFirst_data() { dispatcherRows(); }
+    void filterDestroyedFirst_data() {
+        dispatcherRows();
+    }
     void filterDestroyedFirst() {
         QFETCH(bool, native);
         Dispatcher dispatcher(native);
         int calls = 0;
         {
             Filter filter;
-            filter.callback = [&] { ++calls; return true; };
+            filter.callback = [&] {
+                ++calls;
+                return true;
+            };
             dispatcher.install(&filter);
             QVERIFY(dispatcher.dispatch());
         }
@@ -345,25 +383,29 @@ private Q_SLOTS:
         QObject object;
         QEvent event(QEvent::User);
         int message = 0;
-        QT_NATIVE_EVENT_RESULT_TYPE result = 0;
+        qintptr result = 0;
         int calls = 0;
-        filter.callback = [&] { ++calls; return false; };
+        filter.callback = [&] {
+            ++calls;
+            return false;
+        };
+        const auto checkBoth = [&] {
+            QVERIFY(!shared.sharedDispatch(&object, &event));
+            QVERIFY(!native.nativeDispatch("independent", &message, &result));
+        };
         shared.installSharedEventFilter(&filter);
         native.installNativeEventFilter(&filter);
-        QVERIFY(!shared.sharedDispatch(&object, &event));
-        QVERIFY(!native.nativeDispatch("independent", &message, &result));
+        checkBoth();
         QCOMPARE(calls, 2);
 
         shared.removeSharedEventFilter(&filter);
         QVERIFY(!filter.detached());
-        QVERIFY(!shared.sharedDispatch(&object, &event));
-        QVERIFY(!native.nativeDispatch("independent", &message, &result));
+        checkBoth();
         QCOMPARE(calls, 3);
         shared.installSharedEventFilter(&filter);
         native.removeNativeEventFilter(&filter);
         QVERIFY(!filter.detached());
-        QVERIFY(!shared.sharedDispatch(&object, &event));
-        QVERIFY(!native.nativeDispatch("independent", &message, &result));
+        checkBoth();
         QCOMPARE(calls, 4);
         shared.removeSharedEventFilter(&filter);
         QVERIFY(filter.detached());
@@ -373,7 +415,10 @@ private Q_SLOTS:
         int calls = 0;
         {
             AppFilter filter;
-            filter.callback = [&] { ++calls; return true; };
+            filter.callback = [&] {
+                ++calls;
+                return true;
+            };
             QVERIFY(dispatchAppEvent());
             QCOMPARE(calls, 1);
         }
@@ -412,13 +457,21 @@ private Q_SLOTS:
         QCOMPARE(calls, nested ? 2 : 1);
         {
             AppFilter replacement;
-            replacement.callback = [&] { ++calls; return true; };
+            replacement.callback = [&] {
+                ++calls;
+                return true;
+            };
             QVERIFY(dispatchAppEvent());
             QCOMPARE(calls, nested ? 3 : 2);
         }
         QVERIFY(!dispatchAppEvent());
     }
+
+private:
+    Q_DISABLE_COPY_MOVE(EventDispatchTest)
 };
+
+EventDispatchTest::~EventDispatchTest() = default;
 
 QTEST_GUILESS_MAIN(EventDispatchTest)
 #include "tst_eventdispatch.moc"

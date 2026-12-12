@@ -1,21 +1,17 @@
 # Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
 # SPDX-License-Identifier: Apache-2.0
 
-project(QWKExample_QML)
+project(QWKExample_QML LANGUAGES CXX)
 
-# Qt<major>Quick_VERSION is set by the find_package call of examples/CMakeLists.txt, which looks
-# up Qt Quick whenever this directory is added.
-if("${Qt${QT_VERSION_MAJOR}Quick_VERSION}" VERSION_LESS "6.4")
-    message(WARNING "Skipping the QtQuick example: FrameAnimation requires Qt 6.4 or later "
-                    "(found Qt ${Qt${QT_VERSION_MAJOR}Quick_VERSION})")
-    return()
-endif()
+qwk_add_example(${PROJECT_NAME} Quick Example)
 
-file(GLOB _src *.h *.cpp *.qrc)
-
-qwk_add_example(${PROJECT_NAME}
-    FEATURES cxx_std_17
-    SOURCES ${_src} ../shared/resources/shared.qrc
-    QT_LINKS Core Gui Qml Quick
-    LINKS QWKQuick
+# The QML tools of the build resolve the module QWindowKit in the build tree through the import
+# path. The resource prefix is the standard prefix /qt/qml, as in QWKQuick.
+qwk_read_module(_qml_files Example qml)
+qt6_add_qml_module(${PROJECT_NAME}
+    URI QWKExample
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    IMPORT_PATH "${QWindowKit_QML_IMPORT_PATH}"
+    QML_FILES ${_qml_files}
 )

@@ -9,8 +9,7 @@
  * @brief Export macro and QML type registration of QWKQuick.
  */
 
-#ifndef QWKQUICKGLOBAL_H
-#define QWKQUICKGLOBAL_H
+#pragma once
 
 #include <QtCore/QtGlobal>
 
@@ -35,32 +34,23 @@
 #  endif
 #endif
 
-QT_BEGIN_NAMESPACE
-class QQmlEngine;
-QT_END_NAMESPACE
-
 namespace QWK {
 
     /**
-     * @brief Registers the QML module @c QWindowKit 1.0, which provides the type @c WindowAgent.
+     * @brief Registers the QML module @c QWindowKit with the types @c WindowChrome, @c TitleBar
+     *        and @c WindowButton.
      *
-     * The registration is global and applies to every QML engine of the application. Only the
-     * first call has an effect. The function is called before the first QML document that
-     * imports @c QWindowKit is loaded. With Qt 6.3 and later, loading QWKQuick as a shared
-     * library already registers the module, and the call additionally references the generated
-     * registration, which a static build otherwise discards. QWindowKit installs no QML plugin.
-     *
-     * @param engine The engine that loads the QML documents. The registration does not depend on
-     *        it, and @c nullptr is accepted.
+     * The supplied build integrations retain registration in shared and static builds.
+     * For manual linking, call this function before the first import and retain the QML
+     * resource initializers in static builds. Repeated calls have no additional effect.
+     * QWindowKit installs no standalone QML plugin.
      *
      * @code
+     * QWK::registerQmlTypes();
      * QQmlApplicationEngine engine;
-     * QWK::registerTypes(&engine);
-     * engine.load(QUrl(QStringLiteral("qrc:/main.qml")));
+     * engine.loadFromModule("MyApp", "Main");
      * @endcode
      */
-    QWK_QUICK_EXPORT void registerTypes(QQmlEngine *engine);
+    QWK_QUICK_EXPORT void registerQmlTypes();
 
 }
-
-#endif // QWKQUICKGLOBAL_H

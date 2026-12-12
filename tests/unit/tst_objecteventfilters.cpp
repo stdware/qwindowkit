@@ -3,26 +3,42 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#include <functional>
-#include <memory>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QThread>
 #include <QtTest/QTest>
 #include <QWKCore/private/qwkglobal_p.h>
 
+#include <functional>
+#include <memory>
+
 namespace {
-    class Filter : public QObject {
+    class Filter final : public QObject {
+        Q_OBJECT
     public:
+        Filter() = default;
+        ~Filter() override;
+
         std::function<bool(QObject *, QEvent *)> callback;
         int calls = 0;
         bool eventFilter(QObject *receiver, QEvent *event) override {
             ++calls;
             return callback ? callback(receiver, event) : false;
         }
+
+    private:
+        Q_DISABLE_COPY_MOVE(Filter)
     };
+
+    Filter::~Filter() = default;
+
 }
 
-class ObjectEventFiltersTest : public QObject {
+class ObjectEventFiltersTest final : public QObject {
     Q_OBJECT
+public:
+    ObjectEventFiltersTest() = default;
+    ~ObjectEventFiltersTest() override;
+
 private Q_SLOTS:
     void forwardsOnlyRemainingFiltersInQtOrder() {
         QObject receiver;
@@ -41,7 +57,10 @@ private Q_SLOTS:
             seenEvent = ev;
             return false;
         };
-        second.callback = [&](QObject *, QEvent *) { order.append(2); return false; };
+        second.callback = [&](QObject *, QEvent *) {
+            order.append(2);
+            return false;
+        };
         QVERIFY(!QWK::forwardObjectEventFilters(&current, &receiver, &event));
         QCOMPARE(order, QList<int>({2, 1}));
         QCOMPARE(seenReceiver, &receiver);
@@ -58,7 +77,10 @@ private Q_SLOTS:
         receiver.installEventFilter(&remaining);
         receiver.installEventFilter(&consuming);
         receiver.installEventFilter(&current);
-        consuming.callback = [](QObject *, QEvent *event) { event->accept(); return true; };
+        consuming.callback = [](QObject *, QEvent *event) {
+            event->accept();
+            return true;
+        };
         QEvent event(QEvent::User);
         event.setAccepted(false);
         QVERIFY(QWK::forwardObjectEventFilters(&current, &receiver, &event));
@@ -107,7 +129,23 @@ private Q_SLOTS:
         receiver.installEventFilter(&current);
         QThread thread;
         thread.start();
-        foreign.moveToThread(&thread);
+        /*
+         * Only the owning thread can move the filter back before it is destroyed here. The guard
+         * also runs after a failed check, because a running thread must not be destroyed.
+         */
+        const auto stopThread = qScopeGuard([&] {
+            bool returned = foreign.thread() == receiver.thread();
+            if (foreign.thread() == &thread) {
+                const bool invoked = QMetaObject::invokeMethod(
+                    &foreign, [&] { returned = foreign.moveToThread(receiver.thread()); },
+                    Qt::BlockingQueuedConnection);
+                returned = invoked && returned;
+            }
+            thread.quit();
+            QVERIFY(thread.wait(5000));
+            QVERIFY(returned);
+        });
+        QVERIFY(foreign.moveToThread(&thread));
         QEvent event(QEvent::User);
         QTest::ignoreMessage(QtWarningMsg,
                              "QCoreApplication: Object event filter cannot be in a different "
@@ -115,12 +153,6 @@ private Q_SLOTS:
         QVERIFY(!QWK::forwardObjectEventFilters(&current, &receiver, &event));
         QCOMPARE(foreign.calls, 0);
         QCOMPARE(remaining.calls, 1);
-        // Only the owning thread can move the filter back before it is destroyed here.
-        QMetaObject::invokeMethod(
-            &foreign, [&] { foreign.moveToThread(receiver.thread()); },
-            Qt::BlockingQueuedConnection);
-        thread.quit();
-        QVERIFY(thread.wait(5000));
     }
 
     void applicationReceiverIsExcluded() {
@@ -132,7 +164,12 @@ private Q_SLOTS:
         QCOMPARE(remaining.calls, 0);
         QCOMPARE(current.calls, 0);
     }
+
+private:
+    Q_DISABLE_COPY_MOVE(ObjectEventFiltersTest)
 };
+
+ObjectEventFiltersTest::~ObjectEventFiltersTest() = default;
 
 QTEST_GUILESS_MAIN(ObjectEventFiltersTest)
 

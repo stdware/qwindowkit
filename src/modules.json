@@ -1,0 +1,211 @@
+{
+    "version": "2.0.0.0",
+    "qtMinimum": "6.9",
+    "deprecated": "0x060C00",
+    "qmlVersion": "2.0",
+    "uiModules": ["Widgets", "Quick"],
+    "features": [
+        {
+            "name": "QWINDOWKIT_FORCE_QT_BACKEND",
+            "description": "Use the Qt backend on every platform",
+            "default": false,
+            "qmakeToggle": "qwk_qt_backend"
+        },
+        {
+            "name": "QWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS",
+            "description": "Enable system borders on Windows",
+            "default": true,
+            "qmakeToggle": "qwk_no_system_borders"
+        }
+    ],
+    "Core": {
+        "base": "",
+        "qt": [
+            "Core",
+            "Gui"
+        ],
+        "private": [
+            "Core",
+            "Gui"
+        ],
+        "sources": [
+            "qwkglobal.h",
+            "qwkglobal_p.h",
+            "qwkglobal.cpp",
+            "windowchrome.h",
+            "windowchrome_p.h",
+            "chromeattachment_p.h",
+            "chromeattachment.cpp",
+            "windowchromewatcher_p.h",
+            "windowchromewatcher.cpp",
+            "titlebarbutton_p.h",
+            "titlebarbutton.cpp",
+            "chromebuttonactions_p.h",
+            "chromebuttonactions.cpp",
+            "windowchrome.cpp",
+            "chromesettings_p.h",
+            "chromesettings.cpp",
+            "kernel/eventdispatch_p.h",
+            "kernel/nativeeventfilter_p.h",
+            "kernel/nativeeventfilter.cpp",
+            "kernel/sharedeventfilter_p.h",
+            "kernel/sharedeventfilter.cpp",
+            "shared/drawnborder_p.h",
+            "shared/drawnborder.cpp",
+            "shared/systemwindow_p.h",
+            "shared/systemwindow.cpp",
+            "backends/platformbackend_p.h",
+            "backends/platformbackend.cpp",
+            "backends/backendregistry_p.h",
+            "backends/backendregistry.cpp",
+            "backends/captioninputfilter_p.h",
+            "backends/captioninputfilter.cpp",
+            "backends/qtbackend_p.h",
+            "backends/qtbackend.cpp"
+        ],
+        "windows": [
+            "shared/qwkwindows_p.h",
+            "shared/qwkwindows.cpp",
+            "shared/qwkwindowsapi_p.h",
+            "shared/qwkwindowsconversions_p.h",
+            "shared/qwkwindowsextra_p.h",
+            "shared/qwkwindowsmessages_p.h",
+            "shared/qwkwindowssystem_p.h",
+            "shared/qwkwindowswindow_p.h",
+            "shared/windows10border_p.h",
+            "shared/windows10borderhandler_p.h",
+            "shared/windows10borderhandler.cpp",
+            "backends/win32backend_p.h",
+            "backends/win32dwmapi_p.h",
+            "backends/win32dwmapi.cpp",
+            "backends/win32frame_p.h",
+            "backends/win32frame.cpp",
+            "backends/win32captioninput.cpp",
+            "backends/win32systemmenu.cpp",
+            "backends/win32backend.cpp",
+            "backends/win32framemargins_p.h",
+            "backends/win32framemargins.cpp",
+            "backends/win32framerestoration_p.h",
+            "backends/win32framerestoration.cpp",
+            "backends/win32hittest_p.h",
+            "backends/win32windoweffects_p.h",
+            "backends/win32windoweffects.cpp",
+            "backends/win32windowprochook_p.h",
+            "backends/win32windowprochook.cpp"
+        ],
+        "macos": [
+            "backends/cocoabackend_p.h",
+            "backends/cocoabackend.mm"
+        ],
+        "linux": [
+            "shared/qwkx11_p.h",
+            "shared/qwkx11.cpp",
+            "shared/qwkwayland_p.h",
+            "shared/qwkwayland.cpp",
+            "backends/x11backend_p.h",
+            "backends/x11backend.cpp",
+            "backends/waylandbackend_p.h",
+            "backends/waylandbackend.cpp"
+        ],
+        "system": [
+            "user32",
+            "gdi32",
+            "shell32",
+            "advapi32"
+        ],
+        "frameworks": [
+            "Foundation",
+            "Cocoa",
+            "AppKit"
+        ]
+    },
+    "Widgets": {
+        "default": true,
+        "example": "mainwindow",
+        "initializer": "qwkwidgetsinit.cpp",
+        "base": "Core",
+        "qt": [
+            "Widgets"
+        ],
+        "private": [
+            "Widgets"
+        ],
+        "sources": [
+            "qwkwidgetsglobal.h",
+            "widgetchrome.h",
+            "widgetchrome_p.h",
+            "widgetchrome.cpp",
+            "widgetdrawnborder_p.h",
+            "widgetdrawnborder.cpp",
+            "titlebar.h",
+            "titlebar_p.h",
+            "titlebar.cpp"
+        ],
+        "windows": [
+            "widgetchrome_win.cpp"
+        ],
+        "macos": [
+            "widgetchrome_mac.cpp"
+        ],
+        "linux": []
+    },
+    "Quick": {
+        "default": false,
+        "example": "qml",
+        "initializer": "qwkquickinit.cpp",
+        "base": "Core",
+        "qt": [
+            "Qml",
+            "Quick"
+        ],
+        "private": [
+            "Quick"
+        ],
+        "sources": [
+            "qwkquickglobal.h",
+            "qwkquickglobal.cpp",
+            "quickchrome.h",
+            "quickchrome_p.h",
+            "quickhittest_p.h",
+            "quickhittest.cpp",
+            "quickchrome.cpp",
+            "quickchromeattached_p.h",
+            "quickchromeattached_p_p.h",
+            "quickchromeattached.cpp",
+            "quickareatracker_p.h",
+            "quickareatracker.cpp",
+            "quickdrawnborder_p.h",
+            "quickdrawnborder.cpp",
+            "qmltypes_p.h"
+        ],
+        "windows": [
+            "quickchrome_win.cpp"
+        ],
+        "macos": [],
+        "linux": [],
+        "qml": [
+            "TitleBar.qml",
+            "WindowButton.qml"
+        ]
+    },
+    "MainWindow": {
+        "sources": [
+            "clockwidget.h",
+            "clockwidget.cpp",
+            "mainwindow.h",
+            "mainwindow.cpp",
+            "main.cpp"
+        ]
+    },
+    "Example": {
+        "sources": [
+            "main.cpp"
+        ],
+        "qml": [
+            "Main.qml",
+            "AppWindow.qml",
+            "ClockLabel.qml",
+            "WindowContextMenu.qml"
+        ]
+    }
+}

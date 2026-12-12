@@ -4,20 +4,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#ifndef SYSTEMWINDOW_P_H
-#define SYSTEMWINDOW_P_H
+#pragma once
 
 /*
  * Private header of QWindowKit. The header is not part of the QWindowKit API and can change or
  * be removed in any version without notice.
  */
 
+#include <QtCore/QPointer>
+#include <QtGui/QCursor>
 #include <QtGui/QWindow>
-#include <QtGui/QMouseEvent>
-#include <QtGui/QGuiApplication>
-#include <QtGui/QScreen>
 
 #include <QWKCore/private/qwkglobal_p.h>
+
+#include <algorithm>
 
 namespace QWK {
 
@@ -28,20 +28,21 @@ namespace QWK {
      * leaves room to grab the title bar again, and a screen smaller than the inset uses its center.
      * An oversized window is not fitted into the screen.
      */
-    inline QPoint reachableWindowPosition(const QPoint &position, const QPoint &grabOffset,
-                                          const QList<QRect> &availableAreas) {
+    [[nodiscard]] inline QPoint reachableWindowPosition(const QPoint &position,
+                                                        const QPoint &grabOffset,
+                                                        const QList<QRect> &availableAreas) {
         const QPoint grabPosition = position + grabOffset;
         QPoint bestPosition = position;
         double bestDistance = -1;
         for (const auto &area : availableAreas) {
             if (area.isEmpty())
                 continue;
-            const int insetX = qMin(16, (area.width() - 1) / 2);
-            const int insetY = qMin(16, (area.height() - 1) / 2);
-            const QPoint reachableGrab(qBound(area.left() + insetX, grabPosition.x(),
-                                              area.right() - insetX),
-                                       qBound(area.top() + insetY, grabPosition.y(),
-                                              area.bottom() - insetY));
+            const int insetX = std::min<int>(16, (area.width() - 1) / 2);
+            const int insetY = std::min<int>(16, (area.height() - 1) / 2);
+            // The area is not empty, therefore every lower bound is at most its upper bound.
+            const QPoint reachableGrab(
+                std::clamp(grabPosition.x(), area.left() + insetX, area.right() - insetX),
+                std::clamp(grabPosition.y(), area.top() + insetY, area.bottom() - insetY));
             const double dx = double(reachableGrab.x()) - grabPosition.x();
             const double dy = double(reachableGrab.y()) - grabPosition.y();
             const double distance = dx * dx + dy * dy;
@@ -54,177 +55,82 @@ namespace QWK {
         return bestPosition;
     }
 
-    class WindowMoveManipulator : public QObject {
+    /*
+     * Emulation of a system move or resize with geometry changes. The manipulator filters the
+     * events of the window, applies each mouse move until the mouse button is released, and
+     * deletes itself afterwards.
+     */
+    class QWK_CORE_EXPORT WindowManipulator : public QObject {
+        Q_OBJECT
     public:
-        explicit WindowMoveManipulator(QWindow *targetWindow,
-                                       const QPoint &mousePosition = QCursor::pos())
-            : QObject(targetWindow), target(targetWindow), operationComplete(false),
-              initialMousePosition(mousePosition),
-              initialWindowPosition(targetWindow->position()) {
-            const QPoint offset = initialMousePosition - initialWindowPosition;
-            grabOffset = QPoint(qBound(0, offset.x(), qMax(0, target->width() - 1)),
-                                qBound(0, offset.y(), qMax(0, target->height() - 1)));
-            target->installEventFilter(this);
-        }
+        WindowManipulator(QWindow *targetWindow, const QPoint &mousePosition);
+        ~WindowManipulator() override;
 
     protected:
-        virtual QList<QRect> availableScreenGeometries() const {
-            QList<QRect> areas;
-            const auto screen = target->screen();
-            /*
-             * The current screen wins a tie of equal distances. The screens are queried at the
-             * release, so that the removal of a screen and changes of the work area during the drag
-             * apply.
-             */
-            if (screen)
-                areas.append(screen->availableGeometry());
-            const auto screens = screen ? screen->virtualSiblings() : QGuiApplication::screens();
-            for (const auto sibling : screens) {
-                if (sibling != screen)
-                    areas.append(sibling->availableGeometry());
-            }
-            return areas;
-        }
+        // Applies the mouse move by delta from the initial mouse position.
+        virtual void mouseMoved(const QPoint &delta) = 0;
 
-        bool eventFilter(QObject *obj, QEvent *event) override {
-            Q_UNUSED(obj);
-            if (operationComplete) {
-                return false;
-            }
-            switch (event->type()) {
-                case QEvent::MouseMove: {
-                    auto mouseEvent = static_cast<QMouseEvent *>(event);
-                    QPoint delta = getMouseEventGlobalPos(mouseEvent) - initialMousePosition;
-                    target->setPosition(initialWindowPosition + delta);
-                    return true;
-                }
+        // Called after the manipulation ends at the release of the mouse button.
+        virtual void finished();
 
-                case QEvent::MouseButtonRelease: {
-                    const QPoint position = reachableWindowPosition(
-                        target->position(), grabOffset, availableScreenGeometries());
-                    operationComplete = true;
-                    deleteLater();
-                    /*
-                     * The manipulation ends before the move, because setPosition() can deliver
-                     * synchronous events.
-                     */
-                    if (position != target->position())
-                        target->setPosition(position);
-                    break;
-                }
+        bool eventFilter(QObject *obj, QEvent *event) override;
 
-                default:
-                    break;
-            }
-            return false;
-        }
+        const QPointer<QWindow> target;
+        const QPoint initialMousePosition;
 
     private:
-        QWindow *target;
-        bool operationComplete;
-        QPoint initialMousePosition;
-        QPoint initialWindowPosition;
-        QPoint grabOffset;
+        bool operationComplete = false;
+
+        Q_DISABLE_COPY_MOVE(WindowManipulator)
     };
 
-    class WindowResizeManipulator : public QObject {
+    class QWK_CORE_EXPORT WindowMoveManipulator : public WindowManipulator {
+        Q_OBJECT
     public:
-        WindowResizeManipulator(QWindow *targetWindow, Qt::Edges edges)
-            : QObject(targetWindow), target(targetWindow), operationComplete(false),
-              initialMousePosition(QCursor::pos()), initialWindowRect(target->geometry()),
-              resizeEdges(edges) {
-            target->installEventFilter(this);
-        }
+        explicit WindowMoveManipulator(QWindow *targetWindow,
+                                       const QPoint &mousePosition = QCursor::pos());
+        ~WindowMoveManipulator() override;
 
     protected:
-        bool eventFilter(QObject *obj, QEvent *event) override {
-            Q_UNUSED(obj);
-            if (operationComplete) {
-                return false;
-            }
-            switch (event->type()) {
-                case QEvent::MouseMove: {
-                    auto mouseEvent = static_cast<QMouseEvent *>(event);
-                    QPoint globalMousePos = getMouseEventGlobalPos(mouseEvent);
-                    QRect windowRect = initialWindowRect;
+        [[nodiscard]] virtual QList<QRect> availableScreenGeometries() const;
 
-                    if (resizeEdges & Qt::LeftEdge) {
-                        int delta = globalMousePos.x() - initialMousePosition.x();
-                        windowRect.setLeft(initialWindowRect.left() + delta);
-                    }
-                    if (resizeEdges & Qt::RightEdge) {
-                        int delta = globalMousePos.x() - initialMousePosition.x();
-                        windowRect.setRight(initialWindowRect.right() + delta);
-                    }
-                    if (resizeEdges & Qt::TopEdge) {
-                        int delta = globalMousePos.y() - initialMousePosition.y();
-                        windowRect.setTop(initialWindowRect.top() + delta);
-                    }
-                    if (resizeEdges & Qt::BottomEdge) {
-                        int delta = globalMousePos.y() - initialMousePosition.y();
-                        windowRect.setBottom(initialWindowRect.bottom() + delta);
-                    }
-
-                    target->setGeometry(windowRect);
-                    return true;
-                }
-
-                case QEvent::MouseButtonRelease: {
-                    operationComplete = true;
-                    deleteLater();
-                    break;
-                }
-
-                default:
-                    break;
-            }
-            return false;
-        }
+        void mouseMoved(const QPoint &delta) override;
+        void finished() override;
 
     private:
-        QWindow *target;
-        bool operationComplete;
-        QPoint initialMousePosition;
+        QPoint initialWindowPosition;
+        QPoint grabOffset;
+
+        Q_DISABLE_COPY_MOVE(WindowMoveManipulator)
+    };
+
+    class QWK_CORE_EXPORT WindowResizeManipulator final : public WindowManipulator {
+        Q_OBJECT
+    public:
+        WindowResizeManipulator(QWindow *targetWindow, Qt::Edges edges);
+        ~WindowResizeManipulator() override;
+
+    protected:
+        void mouseMoved(const QPoint &delta) override;
+
+    private:
         QRect initialWindowRect;
         Qt::Edges resizeEdges;
+
+        Q_DISABLE_COPY_MOVE(WindowResizeManipulator)
     };
 
     /*
-     * QWindow::startSystemMove() and QWindow::startSystemResize() exist since Qt 5.15.
-     * QWindow::startSystemResize() returns false on macOS. Both functions return false in the Unity
-     * desktop environment on Linux.
+     * QWindow::startSystemResize() returns false on macOS, and both functions return false in the
+     * Unity desktop environment on Linux. If the system move or resize fails, a manipulator
+     * emulates it with geometry changes.
      */
 
-    // If the system move or resize fails, a manipulator emulates it with geometry changes.
+    /** @brief Starts a system move of a window, or its emulation if the system rejects it. */
+    QWK_CORE_EXPORT void startSystemMove(QWindow *window, QObject *owner = nullptr);
 
-    inline void startSystemMove(QWindow *window) {
-        Q_ASSERT(window);
-#if (QT_VERSION < QT_VERSION_CHECK(5, 15, 0))
-        std::ignore = new WindowMoveManipulator(window);
-#elif defined(Q_OS_LINUX)
-        if (window->startSystemMove()) {
-            return;
-        }
-        std::ignore = new WindowMoveManipulator(window);
-#else
-        window->startSystemMove();
-#endif
-    }
-
-    inline void startSystemResize(QWindow *window, Qt::Edges edges) {
-        Q_ASSERT(window);
-#if (QT_VERSION < QT_VERSION_CHECK(5, 15, 0))
-        std::ignore = new WindowResizeManipulator(window, edges);
-#elif defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
-        if (window->startSystemResize(edges)) {
-            return;
-        }
-        std::ignore = new WindowResizeManipulator(window, edges);
-#else
-        window->startSystemResize(edges);
-#endif
-    }
+    /** @brief Starts a system resize of a window, or its emulation if the system rejects it. */
+    QWK_CORE_EXPORT void startSystemResize(QWindow *window, Qt::Edges edges,
+                                           QObject *owner = nullptr);
 
 }
-
-#endif // SYSTEMWINDOW_P_H

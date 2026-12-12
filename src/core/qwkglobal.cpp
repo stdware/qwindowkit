@@ -10,6 +10,8 @@
 
 #include <QtCore/private/qobject_p.h>
 
+Q_LOGGING_CATEGORY(qWindowKitLog, "qwindowkit")
+
 namespace QWK {
 
     bool forwardObjectEventFilters(QObject *currentFilter, QObject *receiver, QEvent *event) {
@@ -31,13 +33,8 @@ namespace QWK {
 
                 if (!obj)
                     continue;
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
                 if (QObjectPrivate::get(obj)->threadData.loadRelaxed() !=
-                    d->threadData.loadRelaxed())
-#else
-                if (QObjectPrivate::get(obj)->threadData != d->threadData)
-#endif
-                {
+                    d->threadData.loadRelaxed()) {
                     qWarning("QCoreApplication: Object event filter cannot be in a different "
                              "thread.");
                     continue;

@@ -3,8 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-#include <atomic>
-
 #include <QtCore/QThread>
 #include <QtCore/qt_windows.h>
 #include <QtGui/QGuiApplication>
@@ -12,60 +10,94 @@
 #include <QtQuick/QQuickWindow>
 #include <QtQuick/QSGRendererInterface>
 #include <QtTest/QTest>
-#include <QtTest/QSignalSpy>
 
-#include <QWKCore/private/windowagentbase_p.h>
-#include <QWKQuick/quickwindowagent.h>
+#include <QWKCore/private/backendregistry_p.h>
+#include <QWKCore/private/platformbackend_p.h>
+#include <QWKCore/private/windows10border_p.h>
+#include <QWKQuick/quickchrome.h>
+
+#include <atomic>
+#include <cmath>
+#include <memory>
+
+#include "../shared/borderbackend.h"
+#include "../shared/windowexposure.h"
+
+using namespace Qt::StringLiterals;
 
 using namespace QWK;
 
 namespace {
+    /** @brief Border item that the test observes for the destruction order. */
     QPointer<QQuickItem> observedBorder;
-    bool contextDestroyedWithBorder = false;
-    std::atomic_bool queriedOffGuiThread{false};
+
+    /** @brief Whether the observed border item still existed when the backend was destroyed. */
+    bool backendDestroyedWithBorder = false;
+
+    /** @brief Whether the render thread queried the border color. */
+    std::atomic_bool queriedOffGuiThread = {false};
+
+    /** @brief Border color that the test backend reports. */
     QColor testColor(Qt::red);
 
-    // The production border is forced on every Windows version. The test does not reproduce DWM.
-    class BorderTestContext : public AbstractWindowContext {
+    /**
+     * @brief Backend that requires the painted border on every Windows version. The test does not
+     *        reproduce DWM.
+     */
+    class BorderTestBackend final : public QwkTest::BorderBackend {
+        Q_OBJECT
     public:
-        ~BorderTestContext() override {
-            contextDestroyedWithBorder = !observedBorder.isNull();
+        explicit BorderTestBackend(QWK::BackendContext context) : BorderBackend(context) {
         }
-
-        QVariant windowAttribute(const QString &key) const override {
-            if (key == QStringLiteral("win10-border-needed"))
-                return true;
-            return AbstractWindowContext::windowAttribute(key);
+        ~BorderTestBackend() override;
+        [[nodiscard]] bool hasSystemBorder() const override {
+            return true;
         }
-
-        QColor windows10BorderColor() const override {
+        [[nodiscard]] QColor windows10BorderColor() const override {
             if (QThread::currentThread() != qGuiApp->thread())
                 queriedOffGuiThread = true;
             return testColor;
         }
 
-    protected:
-        void winIdChanged(WId, WId) override {
-        }
-        bool windowAttributeChanged(const QString &, const QVariant &) override {
-            return true;
-        }
+    private:
+        Q_DISABLE_COPY_MOVE(BorderTestBackend)
     };
 
-    BorderTestContext *testContext = nullptr;
-
-    AbstractWindowContext *createTestContext() {
-        testContext = new BorderTestContext;
-        return testContext;
+    BorderTestBackend::~BorderTestBackend() {
+        detach();
+        backendDestroyedWithBorder = !observedBorder.isNull();
     }
 
-    void showTestWindow(QQuickWindow &window) {
-        window.show();
-        /*
-         * CTest can launch with STARTUPINFO requesting that the first window stay hidden.
-         * A second explicit show makes exposure deterministic without requiring activation.
-         */
-        ::ShowWindow(reinterpret_cast<HWND>(window.winId()), SW_SHOWNOACTIVATE);
+    auto &testBackend = QwkTest::borderInstance<BorderTestBackend>;
+
+    /** @brief Owner of the window chrome of a window, which deletes the chrome with the owner. */
+    class ChromeOwner final {
+    public:
+        explicit ChromeOwner(QQuickWindow *window) : chrome(QuickChrome::of(window)) {
+            const auto children = window->contentItem()->childItems();
+            observedBorder = children.size() == 1 ? children.constFirst() : nullptr;
+        }
+
+        ~ChromeOwner();
+
+    private:
+        QPointer<QuickChrome> chrome;
+
+        Q_DISABLE_COPY_MOVE(ChromeOwner)
+    };
+
+    ChromeOwner::~ChromeOwner() {
+        delete chrome.data();
+    }
+
+    void createExposedWindow(std::unique_ptr<QQuickWindow> &window,
+                             std::unique_ptr<ChromeOwner> &owner) {
+        window = std::make_unique<QQuickWindow>();
+        window->resize(240, 120);
+        owner = std::make_unique<ChromeOwner>(window.get());
+        QVERIFY(observedBorder);
+        window->show();
+        QVERIFY(QwkTest::waitForExposure(window.get()));
     }
 
     bool hasTopLine(QQuickWindow &window, const QColor &color) {
@@ -85,38 +117,39 @@ namespace {
     }
 }
 
-class QuickBorderTest : public QObject {
+class QuickBorderTest final : public QObject {
     Q_OBJECT
+public:
+    QuickBorderTest() = default;
+    ~QuickBorderTest() override;
+
+private:
+    const BackendOverride selection{QwkTest::borderDescriptor<BorderTestBackend>};
 
 private Q_SLOTS:
     void init() {
-        previousFactory = WindowAgentBasePrivate::windowContextFactoryMethod;
-        WindowAgentBasePrivate::windowContextFactoryMethod = createTestContext;
-        contextDestroyedWithBorder = false;
+        backendDestroyedWithBorder = false;
         queriedOffGuiThread = false;
         observedBorder.clear();
         testColor = Qt::red;
     }
 
     void cleanup() {
-        WindowAgentBasePrivate::windowContextFactoryMethod = previousFactory;
-        QVERIFY(!contextDestroyedWithBorder);
+        QVERIFY(!backendDestroyedWithBorder);
         QVERIFY(!queriedOffGuiThread.load());
     }
 
-    void agentBeforeWindow() {
+    void chromeBeforeWindow() {
         QQuickWindow window;
         window.resize(240, 120);
         window.setColor(Qt::white);
-        auto agent = std::make_unique<QuickWindowAgent>();
-        QVERIFY(agent->setup(&window));
-        QCOMPARE(window.contentItem()->childItems().size(), 1);
-        observedBorder = window.contentItem()->childItems().first();
-        showTestWindow(window);
-        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto owner = std::make_unique<ChromeOwner>(&window);
+        QVERIFY(observedBorder);
+        window.show();
+        QVERIFY(QwkTest::waitForExposure(&window));
         QTRY_VERIFY(hasTopLine(window, Qt::red));
 
-        agent.reset();
+        owner.reset();
         QVERIFY(observedBorder.isNull());
         QVERIFY(window.contentItem()->childItems().isEmpty());
         window.resize(260, 140);
@@ -125,29 +158,24 @@ private Q_SLOTS:
         QTRY_VERIFY(hasTopLine(window, Qt::white));
     }
 
-    void windowBeforeAgent() {
-        auto agent = std::make_unique<QuickWindowAgent>();
-        auto window = std::make_unique<QQuickWindow>();
-        window->resize(240, 120);
-        QVERIFY(agent->setup(window.get()));
-        QCOMPARE(window->contentItem()->childItems().size(), 1);
-        observedBorder = window->contentItem()->childItems().first();
-        showTestWindow(*window);
-        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+    void windowBeforeChrome() {
+        std::unique_ptr<QQuickWindow> window;
+        std::unique_ptr<ChromeOwner> owner;
+        createExposedWindow(window, owner);
+        if (QTest::currentTestFailed())
+            return;
         QVERIFY(!window->grabWindow().isNull());
         window.reset();
         QVERIFY(observedBorder.isNull());
-        agent.reset(); // The decoration that is already destroyed must not be deleted again.
+        owner.reset(); // The decoration that is already destroyed must not be deleted again.
     }
 
     void geometryColorAndSceneAttachment() {
         QQuickWindow window;
         window.resize(240, 120);
         window.setColor(Qt::white);
-        QuickWindowAgent agent;
-        QVERIFY(agent.setup(&window));
-        QCOMPARE(window.contentItem()->childItems().size(), 1);
-        observedBorder = window.contentItem()->childItems().first();
+        ChromeOwner owner(&window);
+        QVERIFY(observedBorder);
         auto border = observedBorder.data();
         QVERIFY(!qobject_cast<QQuickPaintedItem *>(border));
         QVERIFY(border->childItems().isEmpty());
@@ -157,10 +185,10 @@ private Q_SLOTS:
         QVERIFY(!border->activeFocusOnTab());
         QVERIFY(!border->isEnabled());
 
-        showTestWindow(window);
-        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.show();
+        QVERIFY(QwkTest::waitForExposure(&window));
         QCOMPARE(border->y(), qreal(0));
-        QVERIFY(qAbs(border->height() * window.effectiveDevicePixelRatio() - 1) < 0.000001);
+        QVERIFY(std::abs(border->height() * window.effectiveDevicePixelRatio() - 1) < 0.000001);
         qInfo() << "Actual DPR:" << window.effectiveDevicePixelRatio();
         const qreal requestedScale = qEnvironmentVariable("QT_SCALE_FACTOR").toDouble();
         if (requestedScale > 0)
@@ -171,10 +199,11 @@ private Q_SLOTS:
         QTRY_VERIFY(hasTopLine(window, Qt::red));
 
         testColor = Qt::blue;
-        MSG message{};
+        MSG message = {};
         message.message = WM_SYSCOLORCHANGE;
-        QT_NATIVE_EVENT_RESULT_TYPE result = 0;
-        testContext->nativeDispatch({}, &message, &result);
+        qintptr result = 0;
+        QVERIFY(testBackend);
+        testBackend->nativeDispatch({}, &message, &result);
         QTRY_VERIFY(hasTopLine(window, Qt::blue));
 
         window.setWindowStates(Qt::WindowMaximized);
@@ -193,53 +222,50 @@ private Q_SLOTS:
         QTRY_VERIFY(hasTopLine(window, Qt::blue));
     }
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     void nativeSurfaceLifecycle() {
-        auto window = std::make_unique<QQuickWindow>();
-        window->resize(240, 120);
-        auto agent = std::make_unique<QuickWindowAgent>();
-        QVERIFY(agent->setup(window.get()));
-        observedBorder = window->contentItem()->childItems().first();
-        showTestWindow(*window);
-        QVERIFY(QTest::qWaitForWindowExposed(window.get()));
+        std::unique_ptr<QQuickWindow> window;
+        std::unique_ptr<ChromeOwner> owner;
+        createExposedWindow(window, owner);
+        if (QTest::currentTestFailed())
+            return;
         QCOMPARE(window->rendererInterface()->graphicsApi(), QSGRendererInterface::Direct3D11);
         QTRY_COMPARE(observedBorder->childItems().size(), 1);
-        QVERIFY(qobject_cast<QQuickPaintedItem *>(observedBorder->childItems().first()));
+        QVERIFY(qobject_cast<QQuickPaintedItem *>(observedBorder->childItems().constFirst()));
         QCOMPARE(observedBorder->height(), qreal(0.5));
         QCOMPARE(observedBorder->y(), qreal(-0.49));
 
-        QSignalSpy frames(window.get(), &QQuickWindow::afterSynchronizing);
+        // The threaded render loop emits afterSynchronizing from the render thread.
+        const auto frames = std::make_shared<std::atomic_uint>(0);
+        connect(
+            window.get(), &QQuickWindow::afterSynchronizing, window.get(), [frames] { ++*frames; },
+            Qt::DirectConnection);
+        const auto beforeResize = frames->load();
         window->resize(260, 140);
-        QTRY_VERIFY(!frames.isEmpty());
-        agent.reset();
+        QTRY_VERIFY(frames->load() > beforeResize);
+        owner.reset();
         QVERIFY(observedBorder.isNull());
-        frames.clear();
+        const auto beforeUpdate = frames->load();
         window->update();
-        QTRY_VERIFY(!frames.isEmpty());
+        QTRY_VERIFY(frames->load() > beforeUpdate);
 
-        agent = std::make_unique<QuickWindowAgent>();
-        QVERIFY(agent->setup(window.get()));
-        observedBorder = window->contentItem()->childItems().first();
+        owner = std::make_unique<ChromeOwner>(window.get());
+        QVERIFY(observedBorder);
         window->update();
         QTRY_COMPARE(observedBorder->childItems().size(), 1);
         window.reset();
         QVERIFY(observedBorder.isNull());
-        agent.reset();
+        owner.reset();
     }
-#endif
 
 private:
-    WindowAgentBasePrivate::WindowContextFactoryMethod previousFactory = nullptr;
+    Q_DISABLE_COPY_MOVE(QuickBorderTest)
 };
 
+QuickBorderTest::~QuickBorderTest() = default;
+
 int main(int argc, char **argv) {
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    QGuiApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-#endif
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
         Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
-#endif
     QGuiApplication application(argc, argv);
     QuickBorderTest test;
     return QTest::qExec(&test, argc, argv);

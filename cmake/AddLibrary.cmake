@@ -5,96 +5,74 @@
 # Adds a library target of QWindowKit, together with its export macros, its output directories,
 # its installation rule, its Windows version resource and its alias.
 #
-# qwk_add_library(<target>
-#     MACRO_PREFIX <prefix>
-#     [QT_AUTOGEN]
-#     [SOURCES <files...>]
-#     [FEATURES <features...>]
-#     [LINKS <libs...>]
-#     [LINKS_PRIVATE <libs...>]
-#     [INCLUDE_PRIVATE <dirs...>]
-#     [QT_LINKS <modules...>]
-#     [QT_INCLUDE_PRIVATE <modules...>]
-# )
+# qwk_add_library(QWK<module> [LINKS_PRIVATE <libs...>] [INCLUDE_PRIVATE <dirs...>])
 #
-# The library is static if QWINDOWKIT_BUILD_STATIC is on, and shared otherwise. <prefix>_LIBRARY is
-# defined privately. <prefix>_STATIC is defined publicly for a static library.
-#
-# SOURCES, FEATURES, LINKS, LINKS_PRIVATE, INCLUDE_PRIVATE, QT_LINKS and QT_INCLUDE_PRIVATE are
-# passed to qwk_configure_target, which documents them and their requirements.
-#
-# Requirements:
-#   - The requirements of qwk_configure_target are met.
-#   - The project variables QWINDOWKIT_BUILD_STATIC, QWINDOWKIT_BUILD_RUNTIME_DIR,
-#     QWINDOWKIT_BUILD_LIBRARY_DIR, QWINDOWKIT_BUILD_INCLUDE_DIR, QWINDOWKIT_INSTALL,
-#     QWINDOWKIT_INSTALL_NAME, QWINDOWKIT_INSTALL_NAMESPACE, QWINDOWKIT_DESCRIPTION and
-#     QWINDOWKIT_COPYRIGHT are set. If QWINDOWKIT_INSTALL is on, QWINDOWKIT_EXPORT,
-#     QWINDOWKIT_INSTALL_RUNTIME_DIR, QWINDOWKIT_INSTALL_LIBRARY_DIR and
-#     QWINDOWKIT_INSTALL_INCLUDE_DIR are set as well.
-#   - cmake/AddWinRC.cmake and cmake/ConfigureTarget.cmake are included.
-#
-# A target named QWK<name> is exported as <name> and is aliased as <namespace>::<name>, so that it
-# has the same name in the build tree as in the installed package.
+# The module manifest supplies platform sources, Qt dependencies and private Qt headers.
+# UI modules link Core publicly. The module name determines the export name, the alias and
+# the QWK_<MODULE> macro prefix. Shared builds use the project major version as SONAME.
+# QWINDOWKIT_INSTALL controls library, debug symbol and public header installation.
+# Requires the root build settings, qwk_module_sources, ConfigureQt.cmake,
+# qwk_add_win_rc, qwk_install_libraries and qwk_sync_headers.
 #]]
 function(qwk_add_library _target)
-    set(options QT_AUTOGEN)
-    set(oneValueArgs MACRO_PREFIX)
-    set(multiValueArgs
-        SOURCES FEATURES LINKS LINKS_PRIVATE INCLUDE_PRIVATE QT_LINKS QT_INCLUDE_PRIVATE
-    )
+    set(options)
+    set(oneValueArgs)
+    set(multiValueArgs LINKS_PRIVATE INCLUDE_PRIVATE)
     cmake_parse_arguments(FUNC "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-
     if(FUNC_UNPARSED_ARGUMENTS)
         message(FATAL_ERROR "qwk_add_library: unknown arguments: ${FUNC_UNPARSED_ARGUMENTS}")
     endif()
-
-    if(NOT FUNC_MACRO_PREFIX)
-        message(FATAL_ERROR "qwk_add_library: MACRO_PREFIX is required")
+    if(NOT _target MATCHES "^QWK(.+)$")
+        message(FATAL_ERROR "Invalid QWindowKit library target '${_target}'")
     endif()
+    set(_name "${CMAKE_MATCH_1}")
+    string(TOUPPER "QWK_${_name}" _macro_prefix)
+    qwk_module_sources(_sources "${_name}")
+    set(_qt "${QWK_${_name}_QT}")
+    list(TRANSFORM _qt PREPEND "Qt6::" OUTPUT_VARIABLE _qt_targets)
 
     if(QWINDOWKIT_BUILD_STATIC)
         add_library(${_target} STATIC)
+        set(_static_definition "${_macro_prefix}_STATIC")
+        target_compile_definitions(${_target} PUBLIC ${_static_definition})
+        set_property(TARGET ${_target} PROPERTY QWK_STATIC_DEFINITION "${_static_definition}")
     else()
         add_library(${_target} SHARED)
-    endif()
 
-    if(FUNC_QT_AUTOGEN)
+        # The SONAME carries the major version, which changes with every incompatible binary
+        # interface, so that an application built with one major version never loads another.
+        set(_version
+            "${QWindowKit_VERSION_MAJOR}.${QWindowKit_VERSION_MINOR}.${QWindowKit_VERSION_PATCH}")
         set_target_properties(${_target} PROPERTIES
-            AUTOMOC TRUE
-            AUTOUIC TRUE
-            AUTORCC TRUE
+            VERSION "${_version}"
+            SOVERSION "${QWindowKit_VERSION_MAJOR}"
         )
     endif()
 
-    if(QWINDOWKIT_BUILD_STATIC)
-        target_compile_definitions(${_target} PUBLIC ${FUNC_MACRO_PREFIX}_STATIC)
+    target_compile_definitions(${_target} PRIVATE ${_macro_prefix}_LIBRARY)
+
+    target_sources(${_target} PRIVATE ${_sources})
+    target_compile_features(${_target} PUBLIC cxx_std_20)
+    target_include_directories(${_target} PRIVATE . ${FUNC_INCLUDE_PRIVATE})
+    # Keep the UI dependency before the Qt archives that resolve Core's symbols.
+    if(QWK_${_name}_BASE)
+        target_link_libraries(${_target} PUBLIC QWK${QWK_${_name}_BASE})
     endif()
-
-    target_compile_definitions(${_target} PRIVATE ${FUNC_MACRO_PREFIX}_LIBRARY)
-
-    qwk_configure_target(${_target}
-        SOURCES ${FUNC_SOURCES}
-        FEATURES ${FUNC_FEATURES}
-        LINKS ${FUNC_LINKS}
-        LINKS_PRIVATE ${FUNC_LINKS_PRIVATE}
-        INCLUDE_PRIVATE ${FUNC_INCLUDE_PRIVATE}
-        QT_LINKS ${FUNC_QT_LINKS}
-        QT_INCLUDE_PRIVATE ${FUNC_QT_INCLUDE_PRIVATE}
-    )
+    target_link_libraries(${_target} PRIVATE ${FUNC_LINKS_PRIVATE} PUBLIC ${_qt_targets})
+    foreach(_module IN LISTS QWK_${_name}_PRIVATE)
+        qwk_link_qt_private(${_target} ${_module})
+    endforeach()
 
     set_target_properties(${_target} PROPERTIES
+        EXPORT_NAME "${_name}"
+        AUTORCC TRUE
         RUNTIME_OUTPUT_DIRECTORY ${QWINDOWKIT_BUILD_RUNTIME_DIR}
         LIBRARY_OUTPUT_DIRECTORY ${QWINDOWKIT_BUILD_LIBRARY_DIR}
         ARCHIVE_OUTPUT_DIRECTORY ${QWINDOWKIT_BUILD_LIBRARY_DIR}
     )
 
     if(QWINDOWKIT_INSTALL)
-        install(TARGETS ${_target}
-            EXPORT ${QWINDOWKIT_EXPORT}
-            RUNTIME DESTINATION ${QWINDOWKIT_INSTALL_RUNTIME_DIR}
-            LIBRARY DESTINATION ${QWINDOWKIT_INSTALL_LIBRARY_DIR}
-            ARCHIVE DESTINATION ${QWINDOWKIT_INSTALL_LIBRARY_DIR}
-        )
+        qwk_install_libraries(${_target})
     endif()
 
     target_include_directories(${_target} PUBLIC
@@ -113,12 +91,13 @@ function(qwk_add_library _target)
         COPYRIGHT "${QWINDOWKIT_COPYRIGHT}"
     )
 
-    if(_target MATCHES "^QWK(.+)$")
-        set(_name ${CMAKE_MATCH_1})
-        set_target_properties(${_target} PROPERTIES EXPORT_NAME ${_name})
-    else()
-        set(_name ${_target})
+    set(_install_headers)
+    if(QWINDOWKIT_INSTALL)
+        set(_install_headers "${QWINDOWKIT_INSTALL_INCLUDE_DIR}")
     endif()
-
+    qwk_sync_headers(${_target}
+        BUILD_DIR "${QWINDOWKIT_BUILD_INCLUDE_DIR}"
+        INSTALL_DIR "${_install_headers}"
+    )
     add_library(${QWINDOWKIT_INSTALL_NAMESPACE}::${_name} ALIAS ${_target})
 endfunction()
