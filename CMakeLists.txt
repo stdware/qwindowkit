@@ -101,6 +101,8 @@ set(QWINDOWKIT_DESCRIPTION ${PROJECT_DESCRIPTION})
 # Build Functions
 # ----------------------------------
 include(cmake/WriteIfDifferent.cmake)
+include(cmake/ParseApplicationInfo.cmake)
+include(cmake/GetFourPartVersion.cmake)
 include(cmake/GetImportedLocation.cmake)
 include(cmake/ConfigureTarget.cmake)
 include(cmake/ConfigureBuildFlags.cmake)

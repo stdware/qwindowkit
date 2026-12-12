@@ -16,25 +16,15 @@
 # enables per-monitor DPI awareness, long paths and the segment heap. The function has no effect
 # on other platforms and on other target types.
 #
-# Requires cmake/WriteIfDifferent.cmake.
+# Requires cmake/WriteIfDifferent.cmake, cmake/ParseApplicationInfo.cmake and
+# cmake/GetFourPartVersion.cmake.
 #]]
 function(qwk_add_win_manifest _target)
     if(NOT WIN32)
         return()
     endif()
 
-    if(NOT TARGET ${_target})
-        message(FATAL_ERROR "qwk_add_win_manifest: '${_target}' is not a target")
-    endif()
-
-    set(options)
-    set(oneValueArgs NAME VERSION DESCRIPTION)
-    set(multiValueArgs)
-    cmake_parse_arguments(FUNC "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-
-    if(FUNC_UNPARSED_ARGUMENTS)
-        message(FATAL_ERROR "qwk_add_win_manifest: unknown arguments: ${FUNC_UNPARSED_ARGUMENTS}")
-    endif()
+    qwk_parse_application_info(qwk_add_win_manifest ${_target} "NAME;VERSION;DESCRIPTION" ${ARGN})
 
     get_target_property(_type ${_target} TYPE)
 
@@ -42,39 +32,7 @@ function(qwk_add_win_manifest _target)
         return()
     endif()
 
-    if(NOT FUNC_NAME)
-        set(FUNC_NAME "${_target}")
-    endif()
-
-    if(NOT FUNC_VERSION)
-        set(FUNC_VERSION "${PROJECT_VERSION}")
-    endif()
-
-    if(NOT FUNC_VERSION)
-        set(FUNC_VERSION "0.0.0.0")
-    endif()
-
-    if(NOT FUNC_DESCRIPTION)
-        set(FUNC_DESCRIPTION "${PROJECT_DESCRIPTION}")
-    endif()
-
-    if(NOT FUNC_DESCRIPTION)
-        set(FUNC_DESCRIPTION "${FUNC_NAME}")
-    endif()
-
-    # An assembly version has exactly four components.
-    string(REPLACE "." ";" _parts "${FUNC_VERSION}")
-    list(LENGTH _parts _count)
-
-    if(_count GREATER 4)
-        message(FATAL_ERROR "qwk_add_win_manifest: VERSION has more than four components")
-    endif()
-
-    while(_count LESS 4)
-        list(APPEND _parts 0)
-        math(EXPR _count "${_count} + 1")
-    endwhile()
-
+    qwk_get_four_part_version(qwk_add_win_manifest "${FUNC_VERSION}" _parts)
     list(JOIN _parts "." _version)
 
     set(_manifest "${CMAKE_CURRENT_BINARY_DIR}/${_target}_manifest.exe.manifest")
@@ -166,19 +124,17 @@ function(qwk_add_win_manifest _target)
     # clang with the GNU front end that targets *-windows-msvc sets neither MSVC nor MINGW. Its only
     # sign is the simulated compiler ID, and it links with the MSVC linker or lld-link as cl does.
     if(MSVC OR CMAKE_C_SIMULATE_ID STREQUAL "MSVC" OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+        # Qt checks the target sources for a custom manifest. Passing only /MANIFESTINPUT
+        # previously caused Qt to add a second assembly identity to Visual Studio projects.
+        target_sources(${_target} PRIVATE "${_manifest}")
         if(CMAKE_GENERATOR MATCHES "Visual Studio")
-            # The manifest is an input of the linker. /manifestuac:no prevents the linker from
-            # writing a UAC fragment of its own, because the manifest already contains one.
-            target_link_options(${_target} PRIVATE
-                "/manifest" "/manifestinput:${_manifest}" "/manifestuac:no"
-            )
+            target_link_options(${_target} PRIVATE "/MANIFEST" "/MANIFESTUAC:NO")
         else()
             # CMake merges a .manifest source of an executable into the manifest that the linker
             # generates and embeds the result. Embedding the manifest through a resource script
             # instead would conflict with that default manifest. The option goes through LINKER:,
             # because clang with the GNU front end passes a bare /option to the linker as an input
             # file.
-            target_sources(${_target} PRIVATE "${_manifest}")
             target_link_options(${_target} PRIVATE "LINKER:/manifestuac:no")
         endif()
     else()

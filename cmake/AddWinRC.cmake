@@ -19,25 +19,15 @@
 #
 # A changed icon compiles the resource again at the next build without a configure.
 #
-# Requires cmake/WriteIfDifferent.cmake.
+# Requires cmake/WriteIfDifferent.cmake, cmake/ParseApplicationInfo.cmake and
+# cmake/GetFourPartVersion.cmake.
 #]]
 function(qwk_add_win_rc _target)
     if(NOT WIN32)
         return()
     endif()
 
-    if(NOT TARGET ${_target})
-        message(FATAL_ERROR "qwk_add_win_rc: '${_target}' is not a target")
-    endif()
-
-    set(options)
-    set(oneValueArgs NAME VERSION DESCRIPTION COPYRIGHT ICON)
-    set(multiValueArgs)
-    cmake_parse_arguments(FUNC "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
-
-    if(FUNC_UNPARSED_ARGUMENTS)
-        message(FATAL_ERROR "qwk_add_win_rc: unknown arguments: ${FUNC_UNPARSED_ARGUMENTS}")
-    endif()
+    qwk_parse_application_info(qwk_add_win_rc ${_target} "NAME;VERSION;DESCRIPTION;COPYRIGHT;ICON" ${ARGN})
 
     get_target_property(_type ${_target} TYPE)
 
@@ -45,42 +35,7 @@ function(qwk_add_win_rc _target)
         return()
     endif()
 
-    if(NOT FUNC_NAME)
-        set(FUNC_NAME "${_target}")
-    endif()
-
-    if(NOT FUNC_VERSION)
-        set(FUNC_VERSION "${PROJECT_VERSION}")
-    endif()
-
-    if(NOT FUNC_VERSION)
-        set(FUNC_VERSION "0.0.0.0")
-    endif()
-
-    if(NOT FUNC_DESCRIPTION)
-        set(FUNC_DESCRIPTION "${PROJECT_DESCRIPTION}")
-    endif()
-
-    if(NOT FUNC_DESCRIPTION)
-        set(FUNC_DESCRIPTION "${FUNC_NAME}")
-    endif()
-
-    if(NOT FUNC_COPYRIGHT)
-        set(FUNC_COPYRIGHT "${FUNC_NAME}")
-    endif()
-
-    string(REPLACE "." ";" _parts "${FUNC_VERSION}")
-    list(LENGTH _parts _count)
-
-    if(_count GREATER 4)
-        message(FATAL_ERROR "qwk_add_win_rc: VERSION has more than four components")
-    endif()
-
-    while(_count LESS 4)
-        list(APPEND _parts 0)
-        math(EXPR _count "${_count} + 1")
-    endwhile()
-
+    qwk_get_four_part_version(qwk_add_win_rc "${FUNC_VERSION}" _parts)
     list(JOIN _parts "," _numeric_version)
 
     set(_icon_path)
