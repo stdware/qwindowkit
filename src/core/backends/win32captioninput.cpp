@@ -81,41 +81,6 @@ namespace QWK {
         ::PostMessageW(hwnd, WM_MOUSELEAVE, kMouseLeaveTag, 0);
     }
 
-    /**
-     * @brief Returns the current state of the mouse buttons and modifier keys as the @c MK_* flags
-     *        of the @c wParam of a mouse message.
-     *
-     * The physical buttons are mapped to the logical buttons if the user has swapped them.
-     */
-    [[nodiscard]] static WPARAM currentKeyState() {
-        WPARAM result = 0;
-        const auto &get = [](const int virtualKey) -> bool {
-            return (::GetAsyncKeyState(virtualKey) < 0);
-        };
-        const bool buttonSwapped = ::GetSystemMetrics(SM_SWAPBUTTON);
-        if (get(VK_LBUTTON)) {
-            result |= (buttonSwapped ? MK_RBUTTON : MK_LBUTTON);
-        }
-        if (get(VK_RBUTTON)) {
-            result |= (buttonSwapped ? MK_LBUTTON : MK_RBUTTON);
-        }
-        if (get(VK_SHIFT)) {
-            result |= MK_SHIFT;
-        }
-        if (get(VK_CONTROL)) {
-            result |= MK_CONTROL;
-        }
-        if (get(VK_MBUTTON)) {
-            result |= MK_MBUTTON;
-        }
-        if (get(VK_XBUTTON1)) {
-            result |= MK_XBUTTON1;
-        }
-        if (get(VK_XBUTTON2)) {
-            result |= MK_XBUTTON2;
-        }
-        return result;
-    }
 
     /**
      * @brief Posts the client-area counterpart of a non-client mouse message to a window.
@@ -126,7 +91,8 @@ namespace QWK {
      */
     static void postClientMouseMessage(HWND hwnd, ClientMouseMessage event, WPARAM wParam,
                                        LPARAM lParam) {
-        WPARAM keys = currentKeyState();
+        WPARAM keys = mouseKeyState(::GetSystemMetrics(SM_SWAPBUTTON) != 0,
+                                    [](int key) { return ::GetAsyncKeyState(key) < 0; });
         const WORD xButton = event.xButton ? GET_XBUTTON_WPARAM(wParam) : 0;
         if (xButton == XBUTTON1)
             event.button = MK_XBUTTON1;

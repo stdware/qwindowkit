@@ -29,7 +29,7 @@ namespace QWK {
      * event filter completes the handling of WM_NCCALCSIZE after Qt has read the message. A
      * managed window is the registration of one HWND with the backend that receives its messages.
      */
-    class Win32WindowProcHook final {
+    class QWK_CORE_EXPORT Win32WindowProcHook final {
     public:
         /*
          * Replaces the window procedure of hWnd, so that backend receives its messages. Returns

@@ -21,6 +21,39 @@
 
 namespace QWK {
 
+    /**
+     * @brief Returns the current state of the mouse buttons and modifier keys as the @c MK_* flags
+     *        of the @c wParam of a mouse message.
+     *
+     * The physical buttons are mapped to the logical buttons if the user has swapped them.
+     */
+    template <class KeyPressed>
+    [[nodiscard]] constexpr WPARAM mouseKeyState(bool buttonSwapped, KeyPressed get) {
+        WPARAM result = 0;
+        if (get(VK_LBUTTON)) {
+            result |= (buttonSwapped ? MK_RBUTTON : MK_LBUTTON);
+        }
+        if (get(VK_RBUTTON)) {
+            result |= (buttonSwapped ? MK_LBUTTON : MK_RBUTTON);
+        }
+        if (get(VK_SHIFT)) {
+            result |= MK_SHIFT;
+        }
+        if (get(VK_CONTROL)) {
+            result |= MK_CONTROL;
+        }
+        if (get(VK_MBUTTON)) {
+            result |= MK_MBUTTON;
+        }
+        if (get(VK_XBUTTON1)) {
+            result |= MK_XBUTTON1;
+        }
+        if (get(VK_XBUTTON2)) {
+            result |= MK_XBUTTON2;
+        }
+        return result;
+    }
+
     /** @brief Client message and button transition for a non-client pointer event. */
     struct ClientMouseMessage final {
         UINT message = 0;

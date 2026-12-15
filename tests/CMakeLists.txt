@@ -39,6 +39,10 @@ if(QWINDOWKIT_BUILD_WIDGETS OR QWINDOWKIT_BUILD_QUICK)
     add_subdirectory(fallbackcursor)
 endif()
 
+if(WIN32 AND QWINDOWKIT_BUILD_WIDGETS AND NOT QWINDOWKIT_FORCE_QT_BACKEND)
+    add_subdirectory(windows)
+endif()
+
 if(APPLE AND QWINDOWKIT_BUILD_WIDGETS AND NOT QWINDOWKIT_FORCE_QT_BACKEND)
     add_subdirectory(cocoa)
 endif()
