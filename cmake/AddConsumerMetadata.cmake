@@ -57,7 +57,8 @@ function(qwk_add_consumer_metadata)
 
     set(_file "${QWINDOWKIT_BUILD_DATA_DIR}/integration/qwk-$<LOWER_CASE:$<CONFIG>>.ini")
     file(GENERATE OUTPUT "${_file}" CONTENT "${_content}")
-    install(FILES "${_file}" "${CMAKE_CURRENT_SOURCE_DIR}/../share/xmake.lua" DESTINATION "${_dir}")
+    install(FILES "${_file}" ../share/configurations.ini ../share/xmake.lua ../share/qwkini.lua
+        DESTINATION "${_dir}")
     install(FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/../share/meson/meson.build"
         "${CMAKE_CURRENT_SOURCE_DIR}/../share/meson/meson.options"

@@ -1,0 +1,10 @@
+# Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+# SPDX-License-Identifier: Apache-2.0
+
+option('widgets', type: 'boolean', value: true, description: 'Build the Widgets module')
+option('quick', type: 'boolean', value: false, description: 'Build the Quick module')
+option('designer_plugin', type: 'boolean', value: false, description: 'Build the Qt Designer plugin')
+option('examples', type: 'boolean', value: false, description: 'Build the examples')
+option('tests', type: 'boolean', value: false, description: 'Build the CTest suites')
+option('force_qt_backend', type: 'boolean', value: false, description: 'Use the Qt backend')
+option('system_borders', type: 'boolean', value: true, description: 'Enable Windows system borders')

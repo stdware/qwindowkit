@@ -56,7 +56,6 @@ Thumbs.db
 *.sln
 *.suo
 *.vcproj
-*vcproj.*.*.user
 *.ncb
 *.sdf
 *.opensdf
@@ -76,12 +75,13 @@ __pycache__
 *.dll
 *.exe
 
-.DS_Store
-*/.DS_Store
-
 build-*
 build/
 cmake-build*
+/dist/
+/.xmake/
+/meson-out/
+/vcpkg_installed/
 *.user
 *.lnk
 _workingDir*

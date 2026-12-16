@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware) -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- The generated Visual C++ solution contains the Qt code generation and dependency graph. -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <QwkGenerator Condition="'$(QwkGenerator)' == '' and '$(VisualStudioVersion)' == '17.0'">Visual Studio 17 2022</QwkGenerator>
+    <QwkGenerator Condition="'$(QwkGenerator)' == '' and '$(VisualStudioVersion)' == '18.0'">Visual Studio 18 2026</QwkGenerator>
+    <QwkStatic Condition="'$(QwkStatic)' == ''">false</QwkStatic>
+    <QwkUseWidgets Condition="'$(QwkUseWidgets)' == ''">true</QwkUseWidgets>
+    <QwkUseQuick Condition="'$(QwkUseQuick)' == ''">false</QwkUseQuick>
+    <QwkDesigner Condition="'$(QwkDesigner)' == ''">false</QwkDesigner>
+    <QwkExamples Condition="'$(QwkExamples)' == ''">false</QwkExamples>
+    <QwkLinkage Condition="'$(QwkStatic)' == 'true'">static</QwkLinkage>
+    <QwkLinkage Condition="'$(QwkLinkage)' == ''">shared</QwkLinkage>
+    <QwkBuildDir Condition="'$(QwkBuildDir)' == ''">$(MSBuildThisFileDirectory)build\msbuild\$(VisualStudioVersion)\$(Platform)\$(QwkLinkage)</QwkBuildDir>
+    <QwkPrefix Condition="'$(QwkPrefix)' == ''">$(QwkBuildDir)\install\$(Configuration)</QwkPrefix>
+    <QwkSolutionTarget>$(QwkBuildDir)\ALL_BUILD.vcxproj</QwkSolutionTarget>
+    <QwkBuildProperties>Configuration=$(Configuration);Platform=$(Platform)</QwkBuildProperties>
+    <QwkToolsetArg Condition="'$(PlatformToolset)' != ''">-T &quot;$(PlatformToolset)&quot;</QwkToolsetArg>
+    <QwkQtArg Condition="'$(QTDIR)' != ''">-DCMAKE_PREFIX_PATH=&quot;$(QTDIR)&quot;</QwkQtArg>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <QwkOption Include="BUILD_STATIC" Value="$(QwkStatic)" />
+    <QwkOption Include="BUILD_WIDGETS" Value="$(QwkUseWidgets)" />
+    <QwkOption Include="BUILD_QUICK" Value="$(QwkUseQuick)" />
+    <QwkOption Include="BUILD_DESIGNER_PLUGIN" Value="$(QwkDesigner)" />
+    <QwkOption Include="BUILD_EXAMPLES" Value="$(QwkExamples)" />
+  </ItemGroup>
+
+  <Target Name="Configure">
+    <Error Condition="'$(QwkGenerator)' == ''" Text="Specify QwkGenerator for this Visual Studio version." />
+    <Error Condition="'%(QwkOption.Value)' != 'true' and '%(QwkOption.Value)' != 'false'"
+           Text="QWINDOWKIT_%(QwkOption.Identity) requires true or false." />
+    <Exec Command="cmake -S &quot;$(MSBuildProjectDirectory)&quot; -B &quot;$(QwkBuildDir)&quot; -G &quot;$(QwkGenerator)&quot; -A &quot;$(Platform)&quot; $(QwkToolsetArg) $(QwkQtArg) @(QwkOption->'-DQWINDOWKIT_%(Identity)=%(Value)', ' ') -DQWINDOWKIT_INSTALL=ON -DQWINDOWKIT_ENABLE_CPACK=ON -DCMAKE_INSTALL_PREFIX=&quot;$(QwkPrefix)&quot; $(QwkCMakeOptions)" />
+  </Target>
+  <Target Name="Build" DependsOnTargets="Configure">
+    <MSBuild Projects="$(QwkSolutionTarget)" Targets="Build" Properties="$(QwkBuildProperties)" />
+  </Target>
+  <Target Name="Clean" Condition="Exists('$(QwkSolutionTarget)')">
+    <MSBuild Projects="$(QwkSolutionTarget)" Targets="Clean" Properties="$(QwkBuildProperties)" />
+  </Target>
+  <Target Name="Rebuild" DependsOnTargets="Clean;Build" />
+  <Target Name="Install" DependsOnTargets="Build">
+    <Exec Command="cmake --install &quot;$(QwkBuildDir)&quot; --config &quot;$(Configuration)&quot; --prefix &quot;$(QwkPrefix)&quot;" />
+  </Target>
+  <Target Name="Package" DependsOnTargets="Build">
+    <Exec WorkingDirectory="$(QwkBuildDir)" Command="cpack -C &quot;$(Configuration)&quot;" />
+  </Target>
+</Project>

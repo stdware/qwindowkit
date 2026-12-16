@@ -7,8 +7,11 @@ dir = get_option('qwk_dir')
 if not import('fs').is_absolute(dir)
     error('qwk_dir requires the absolute path to the installed integration directory.')
 endif
-config = {'debugoptimized': 'relwithdebinfo', 'minsize': 'minsizerel'}.get(get_option('buildtype'), get_option('buildtype'))
-data = import('keyval').load(dir / ('qwk-' + config + '.ini'))
+keyval = import('keyval')
+configs = keyval.load(dir / 'configurations.ini')
+mode = get_option('buildtype')
+config = configs.get('meson.' + mode, mode).to_lower()
+data = keyval.load(dir / ('qwk-' + config + '.ini'))
 prefix = dir / data['prefix']
 
 # Link the selected UI modules before Core for linkers that scan static archives once.

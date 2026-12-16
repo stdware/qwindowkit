@@ -7,16 +7,11 @@ rule("qwindowkit")
     on_load(function (target)
         import("core.project.config")
         local mode = config.mode() or "release"
-        local configs = {releasedbg = "relwithdebinfo"}
-        local file = path.join(dir, "qwk-" .. (configs[mode] or mode) .. ".ini")
+        local ini = import("qwkini", {rootdir = dir})
+        local config = ini.configuration(dir, mode)
+        local file = path.join(dir, "qwk-" .. config:lower() .. ".ini")
         assert(os.isfile(file), "QWindowKit configuration not installed: " .. file)
-        local data = {}
-        for line in io.lines(file) do
-            local key, value = line:match("^([^=]+)=(.*)$")
-            if key then
-                data[key] = value
-            end
-        end
+        local data = ini.read(file)
         local prefix = path.join(dir, data.prefix)
         target:add("includedirs", path.join(prefix, data.include))
         local modules = target:extraconf("rules", "qwindowkit", "modules") or {}
