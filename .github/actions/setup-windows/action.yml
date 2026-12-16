@@ -1,0 +1,33 @@
+# Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+# SPDX-License-Identifier: Apache-2.0
+
+name: Windows build environment
+description: Installs Ninja and Qt and configures the selected Windows toolchain.
+
+inputs:
+  qt:
+    description: Qt version.
+    required: true
+  toolchain:
+    description: Windows toolchain.
+    default: msvc
+
+runs:
+  using: composite
+  steps:
+    - name: Ninja
+      shell: bash
+      run: choco install ninja -y --no-progress
+
+    - uses: jurplel/install-qt-action@v4
+      with:
+        version: ${{ inputs.qt }}
+        arch: ${{ inputs.toolchain == 'llvm-mingw' && 'win64_llvm_mingw' || 'win64_msvc2022_64' }}
+        aqtsource: ${{ env.AQT_SOURCE }}
+        cache: true
+
+    # The configure step requires nmake and MSBuild on PATH for MSVC-compatible toolchains.
+    - uses: ilammy/msvc-dev-cmd@v1
+      if: inputs.toolchain != 'llvm-mingw'
+      with:
+        arch: x64

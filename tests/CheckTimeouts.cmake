@@ -4,7 +4,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/ReadTests.cmake")
 
 foreach(index RANGE 0 ${last})
-    string(JSON name GET "${manifest}" tests ${index} name)
+    list(GET test_names ${index} name)
     string(JSON property_count LENGTH "${manifest}" tests ${index} properties)
     set(timeout "")
     if(property_count GREATER 0)

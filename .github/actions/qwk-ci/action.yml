@@ -1,0 +1,88 @@
+# Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+# SPDX-License-Identifier: Apache-2.0
+
+name: Build, test and package
+description: >-
+  Configures with Ninja Multi-Config, builds, installs and tests every configuration, and uploads
+  the installations as one artifact. Every command fails on an error and on a warning.
+
+inputs:
+  artifact-name:
+    description: Name of the artifact and of the archive.
+    required: true
+  binary-format:
+    description: Format of the binaries for package.py, one of elf, macho, pe-msvc, pe-clang-cl and pe-mingw.
+    required: true
+  python:
+    description: Command of the Python interpreter.
+    default: python3
+  expected-tests:
+    description: Tests that are registered in addition to those of every platform.
+    default: ''
+  cmake-args:
+    description: Arguments of the configuration in addition to those of every job.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Configure
+      id: configure
+      shell: bash
+      run: |
+        configurations="Debug Release RelWithDebInfo MinSizeRel"
+        echo "configurations=$configurations" >> "$GITHUB_OUTPUT"
+        ${{ inputs.python }} .github/scripts/run_strict.py \
+        cmake -G "Ninja Multi-Config" -S . -B build \
+        "-DCMAKE_CONFIGURATION_TYPES=${configurations// /;}" \
+        -DQWINDOWKIT_BUILD_QUICK=ON \
+        -DQWINDOWKIT_BUILD_EXAMPLES=ON \
+        -DQWINDOWKIT_BUILD_TESTS=ON \
+        -DQWINDOWKIT_BUILD_DESIGNER_PLUGIN=ON ${{ inputs.cmake-args }}
+
+    # Several tests register themselves only if the configuration finds the tool that they drive,
+    # which would let a job pass while it covers less. A missing tool is a skip on a developer
+    # machine and a failure here, and so is an accidental conditional exclusion of a suite.
+    - name: Check that the required tests registered
+      shell: bash
+      env:
+        EXPECTED_TESTS: ${{ inputs.expected-tests }}
+      run: cmake -DBUILD_DIR=build -DBUILD_CONFIG=Debug -P .github/scripts/CheckCoverage.cmake
+
+    # Verbose output includes warnings from passing tests. CTest exits successfully on an
+    # empty selection by default. Each reconfiguration stage rebuilds a nested QWindowKit
+    # tree, therefore the chain runs after the other tests of the same configuration.
+    - name: Build, install and test
+      shell: bash
+      run: |
+        run_strict() {
+          ${{ inputs.python }} .github/scripts/run_strict.py "$@"
+        }
+        for config in ${{ steps.configure.outputs.configurations }}; do
+          echo "::group::Build and install $config"
+          run_strict cmake --build build --config "$config"
+          run_strict cmake --install build --config "$config" --prefix "stage/$config"
+          echo "::endgroup::"
+          echo "::group::Test $config"
+          for selector in -LE -L; do
+            run_strict ctest --test-dir build -C "$config" -V "$selector" reconfigure --no-tests=error
+          done
+          echo "::endgroup::"
+        done
+
+    - name: Package
+      shell: bash
+      run: >-
+        ${{ inputs.python }} .github/scripts/package.py
+        --stage stage --format "${{ inputs.binary-format }}"
+        --output "dist/${{ inputs.artifact-name }}.tar.gz"
+
+    # The archive is already compressed, and a tar file keeps the symbolic links and the file
+    # modes, which the zip file of an artifact does not.
+    - name: Upload the artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: dist/${{ inputs.artifact-name }}.tar.gz
+        if-no-files-found: error
+        compression-level: 0

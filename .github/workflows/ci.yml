@@ -13,314 +13,333 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+# Every job builds with the minimum Qt version that QWindowKit supports and with the newest Qt
+# version, each in its first release without a patch version, and with the newest version of its
+# toolchain. Every job fails on every error and every warning. Every job except
+# windows-no-system-borders configures, builds, installs and tests the configurations Debug,
+# Release, RelWithDebInfo and MinSizeRel with Ninja Multi-Config through .github/actions/qwk-ci,
+# and uploads the installations as one artifact.
+#
+# aqtinstall is taken from a fixed commit of its main branch, because the release 3.3.0 cannot
+# install the Windows packages of Qt 6.12.0, whose repository has one directory per toolchain.
+env:
+  AQT_SOURCE: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
+
 jobs:
-  # One job per compiler rather than per configuration. What varies here is not what the code
-  # does, it is what the platform does underneath it: the window context is a different body of
-  # code on Windows, macOS, X11 and Wayland, and only the platform decides which one is compiled.
-  # Windows gets more than one compiler because it is the platform where the compiler decides
-  # what a binary looks like, and because the win32 context is the largest of the four.
-  build:
-    name: ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
+  windows:
+    name: windows-${{ matrix.toolchain }}-qt${{ matrix.qt }}
+    runs-on: windows-latest
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
-        platform: [ linux-gcc, linux-clang, macos, windows-msvc, windows-clang-cl ]
+        qt: [ '6.9.0', '6.12.0' ]
+        toolchain: [ msvc, msvc-static, clang-cl, llvm-mingw ]
         include:
-          # qt_arch is what aqt calls the build for this platform. clang-cl takes the MSVC one,
-          # the two agreeing on an ABI.
-          #
-          # qt_version is the LTS everywhere it can be. macOS is on 6.9 because Apple removed the
-          # AGL framework from the SDK and Qt's FindWrapOpenGL, which Qt6::Gui links through, put
-          # the literal -framework AGL on the link line when it could not find one. Everything
-          # linking Qt Gui therefore fails to link on a current runner image until 6.9.2, where
-          # that is gone. QTBUG-137687.
-          - platform: linux-gcc
-            os: ubuntu-latest
-            cc: gcc
-            cxx: g++
-            qt_arch: linux_gcc_64
-            qt_version: '6.8.1'
-          - platform: linux-clang
-            os: ubuntu-latest
-            cc: clang
-            cxx: clang++
-            qt_arch: linux_gcc_64
-            qt_version: '6.8.1'
-          - platform: macos
-            os: macos-latest
-            cc: clang
-            cxx: clang++
-            qt_arch: clang_64
-            qt_version: '6.9.*'
-          - platform: windows-msvc
-            os: windows-latest
-            cc: cl
-            cxx: cl
-            qt_arch: win64_msvc2022_64
-            qt_version: '6.8.1'
-          - platform: windows-clang-cl
-            os: windows-latest
-            cc: clang-cl
-            cxx: clang-cl
-            qt_arch: win64_msvc2022_64
-            qt_version: '6.8.1'
+          - toolchain: msvc
+            binary_format: pe-msvc
+            expected_tests: buildsystems.msbuild
+          # Static libraries change the link dependencies of the consumers and the generated QML
+          # registration, therefore one toolchain also builds and tests them.
+          - toolchain: msvc-static
+            binary_format: pe-msvc
+            expected_tests: buildsystems.msbuild
+            cmake_args: -DQWINDOWKIT_BUILD_STATIC=ON
+          - toolchain: clang-cl
+            binary_format: pe-clang-cl
+            expected_tests: buildsystems.msbuild
+          - toolchain: llvm-mingw
+            binary_format: pe-mingw
+            expected_tests: ''
 
     steps:
       - uses: actions/checkout@v4
 
-      - uses: ./.github/actions/setup
-
-      # No modules asked for. Qt Quick comes with the base install for Qt 6, and naming something
-      # aqt does not know is a job that fails where something missing is only a target that does
-      # not build.
-      - uses: jurplel/install-qt-action@v4
+      - uses: ./.github/actions/setup-windows
         with:
-          version: ${{ matrix.qt_version }}
-          arch: ${{ matrix.qt_arch }}
-          cache: true
+          qt: ${{ matrix.qt }}
+          toolchain: ${{ matrix.toolchain }}
 
-      # The MSVC STL requires a minimum Clang version, which follows the Clang that Visual Studio
-      # ships, and rejects an older compiler with STL1000. The standalone LLVM of the runner image
-      # precedes the LLVM of Visual Studio on the path and lags behind it. MSVC 14.52 broke this
-      # job that way, therefore the job puts the LLVM of Visual Studio first.
-      - name: Use the clang-cl of Visual Studio
-        if: matrix.platform == 'windows-clang-cl'
+      - name: MSVC
+        if: startsWith(matrix.toolchain, 'msvc')
         shell: bash
         run: |
-          llvm_bin="$(cygpath -u "$VCINSTALLDIR")/Tools/Llvm/x64/bin"
+          echo "CC=cl" >> "$GITHUB_ENV"
+          echo "CXX=cl" >> "$GITHUB_ENV"
+
+      # The standalone LLVM of Chocolatey follows the releases of LLVM, and the LLVM of Visual
+      # Studio follows Visual Studio. The MSVC standard library rejects a Clang older than the one
+      # of Visual Studio with STL1000, which the newest release satisfies.
+      - name: Newest clang-cl
+        if: matrix.toolchain == 'clang-cl'
+        shell: bash
+        run: |
+          choco upgrade llvm -y --no-progress
+          llvm_bin="C:/Program Files/LLVM/bin"
           test -x "$llvm_bin/clang-cl.exe"
           cygpath -w "$llvm_bin" >> "$GITHUB_PATH"
+          echo "CC=clang-cl" >> "$GITHUB_ENV"
+          echo "CXX=clang-cl" >> "$GITHUB_ENV"
+          echo "OBJDUMP=llvm-objdump" >> "$GITHUB_ENV"
 
-      - name: Check the clang-cl in use
-        if: matrix.platform == 'windows-clang-cl'
-        shell: bash
-        run: |
-          compiler="$(command -v clang-cl)"
-          echo "$compiler"
-          clang-cl --version
-          case "$compiler" in
-            */VC/Tools/Llvm/x64/bin/*) ;;
-            *) echo "clang-cl is not the one of Visual Studio"; exit 1 ;;
-          esac
-
-      # Everything on, so that each job compiles all three libraries and both examples. The
-      # examples are the only thing here that uses the public API the way a caller does.
-      - name: Configure
+      - name: Newest llvm-mingw
+        if: matrix.toolchain == 'llvm-mingw'
         shell: bash
         env:
-          CC: ${{ matrix.cc }}
-          CXX: ${{ matrix.cxx }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cmake -G Ninja -S . -B build \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DQWINDOWKIT_BUILD_QUICK=ON \
-            -DQWINDOWKIT_BUILD_EXAMPLES=ON \
-            -DQWINDOWKIT_BUILD_TESTS=ON
+          gh release download --repo mstorsjo/llvm-mingw --pattern 'llvm-mingw-*-ucrt-x86_64.zip' --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP"/llvm-mingw-*-ucrt-x86_64.zip -d "$RUNNER_TEMP/llvm-mingw"
+          root="$(ls -d "$RUNNER_TEMP"/llvm-mingw/llvm-mingw-*)"
+          # The runtime libraries of the target, such as libc++.dll, reach the test executables
+          # through PATH.
+          {
+            cygpath -w "$root/bin"
+            cygpath -w "$root/x86_64-w64-mingw32/bin"
+          } >> "$GITHUB_PATH"
+          {
+            echo "CC=x86_64-w64-mingw32-clang"
+            echo "CXX=x86_64-w64-mingw32-clang++"
+            echo "OBJCOPY=llvm-objcopy"
+            echo "OBJDUMP=llvm-objdump"
+            echo "READELF=llvm-readelf"
+          } >> "$GITHUB_ENV"
 
-      # The build system tests register themselves only where the configure found the tool they
-      # drive, which is the one way this job could go green while covering less than it says. A
-      # missing qmake or nmake is meant to be a skip on a developer's machine and a failure here.
-      # The other suites are required as well, so that an accidental conditional exclusion fails.
-      - name: Check that the required tests registered
+      - name: Compiler in use
         shell: bash
         run: |
-          expected="testpolicy.timeouts core.eventdispatch.unit core.screenrectcallback.unit core.dispatchlifetime.unit core.objecteventfilters.unit core.windowcontext.unit core.windowmovegeometry.unit core.windowmove.component core.qtwindowcontext.unit core.systemwindow.unit core.winidfilter.unit core.styleagent.unit agents.unit delegates.unit quick.qml.unit quick.geometry.unit quick.systembuttonarea.component quick.systembuttons.unit buildsystems.install buildsystems.qtmajor buildsystems.cmake buildsystems.qmake qmltypes.installed"
-          for scenario in present default core missing-required unknown-required optional quiet-missing repeat optional-qt-missing; do
-            expected="$expected buildsystems.components.$scenario"
-          done
-          for stage in prepare build_core build_widgets build_quick all core widgets quick restored; do
-            expected="$expected buildsystems.qmake.reconfigure.$stage"
-          done
+          command -v "$CXX"
+          if [ "$CXX" = cl ]; then cl 2>&1 | head -1; else "$CXX" --version; fi
 
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            expected="$expected buildsystems.msbuild core.windowsregistry.unit fallbackcursor.offscreen fallbackcursor.windows windows.windowproc windows.windowlifetime windows.titlebar windows.acrylic windows.effects windows.borderattributes windows.hittest widgetborder.lifetime quickborder.software.1 quickborder.native.d3d11"
-          fi
+      - uses: ./.github/actions/qwk-ci
+        with:
+          artifact-name: qwindowkit-windows-${{ matrix.toolchain }}-qt${{ matrix.qt }}
+          binary-format: ${{ matrix.binary_format }}
+          python: python
+          cmake-args: ${{ matrix.cmake_args }}
+          expected-tests: >-
+            ${{ matrix.expected_tests }} core.windowsregistry.unit fallbackcursor.windows
+            windows.windowproc windows.lifetime windows.effects windows.frame windows.hittest windows.input.1 windows.input.1.5
+            widgetborder.lifetime quickborder.software.1 quickborder.software.1.25
+            quickborder.software.1.5 quickborder.software.2 quickborder.native.d3d11
 
-          for name in $expected; do
-            if ! ctest --test-dir build -N -R "^${name}$" | grep -Fq "$name"; then
-              echo "Required test $name did not register"
-              exit 1
-            fi
-          done
-
-      - name: Build
-        run: cmake --build build
-
-      # --no-tests=error is not optional. ctest exits 0 when it finds nothing to run, and every
-      # test in this suite registers itself conditionally.
-      - name: Test
-        timeout-minutes: 20
-        run: ctest --test-dir build -LE reconfigure --output-on-failure --no-tests=error
-
-      # Each stage reconfigures and builds a nested QWindowKit tree, therefore the qmake
-      # reconfiguration chain has a step and a deadline of its own.
-      - name: Test qmake reconfiguration
-        timeout-minutes: 30
-        run: ctest --test-dir build -L reconfigure --output-on-failure --no-tests=error
-
-      # A multi-configuration generator places every output in a directory of its configuration
-      # and selects the flags of each configuration at build time. Its Release configuration is
-      # also the only shared MSVC build with link-time optimization and dead code elimination.
-      - name: Configure with Ninja Multi-Config
-        if: matrix.platform == 'windows-msvc'
-        shell: bash
-        env:
-          CC: ${{ matrix.cc }}
-          CXX: ${{ matrix.cxx }}
+      # The native qmake build has its own QML resource layout. The minimum Qt version
+      # also exercises the qmldir format before Qt 6.12.
+      - name: Native qmake and static Quick import
+        if: matrix.toolchain == 'msvc' && matrix.qt == '6.9.0'
+        shell: cmd
         run: |
-          cmake -G "Ninja Multi-Config" -S . -B build-multi \
-            -DQWINDOWKIT_BUILD_QUICK=ON \
-            -DQWINDOWKIT_BUILD_EXAMPLES=ON \
-            -DQWINDOWKIT_BUILD_TESTS=ON
+          mkdir native-qmake
+          cd native-qmake
+          set "STRICT=..\.github\scripts\run_strict.py"
+          python "%STRICT%" qmake ..\QWindowKit.pro -r "CONFIG+=release qwk_static qwk_no_widgets qwk_quick" || exit /b 1
+          python "%STRICT%" nmake /NOLOGO || exit /b 1
+          python "%STRICT%" nmake /NOLOGO install || exit /b 1
+          python "%STRICT%" python ..\tests\buildsystems\installed.py qmake install --quick-only
 
-      # bash stops at the first failing command, whereas PowerShell reports only the exit code of
-      # the last command.
-      - name: Build both configurations with Ninja Multi-Config
-        if: matrix.platform == 'windows-msvc'
-        shell: bash
+      # Reuse the Qt installation of the MSVC job. Build the two external entry points
+      # from the source archive so that missing packaging inputs fail the same step.
+      - name: Windows build integrations
+        if: matrix.toolchain == 'msvc' && matrix.qt == '6.12.0'
+        shell: pwsh
         run: |
-          cmake --build build-multi --config Debug
-          cmake --build build-multi --config Release
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:QTDIR = (qmake -query QT_INSTALL_PREFIX).Trim()
+          $strict = "$PWD/.github/scripts/run_strict.py"
+          python -m pip install meson==1.12.1
+          $zip = "$env:RUNNER_TEMP/xmake.zip"
+          Invoke-WebRequest https://github.com/xmake-io/xmake/releases/download/v3.1.3/xmake-v3.1.3.win64.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '8F16F3753B4DF38B2F5DC45C106D7FF853DBD8CFFC406B6C70C7EDA909E5EB3F') {
+              throw 'Unexpected xmake archive digest.'
+          }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/xmake-sdk"
+          $env:PATH = "$env:RUNNER_TEMP\xmake-sdk\xmake;$env:PATH"
+          python $strict msbuild QWindowKit.proj /m /t:Package /p:Configuration=Debug /p:QwkStatic=true /p:QwkUseQuick=true /p:QwkBuildDir="$PWD\vs" /p:QwkCMakeOptions="-DCMAKE_INSTALL_DATADIR=data/custom"
+          Expand-Archive (Get-Item vs/*.zip).FullName -DestinationPath binary
+          python $strict python tests/buildsystems/installed.py msbuild (Get-Item binary/*).FullName --config Debug --data data/custom
+          python $strict cpack --config vs/CPackSourceConfig.cmake -B dist-src
+          tar -xf (Get-Item dist-src/*.tar.gz).FullName
+          Set-Location (Get-Item QWindowKit-*-Source).FullName
+          python $strict xmake f -P . -m release -k static --qt="$env:QTDIR" --quick=y
+          python $strict xmake -P .
+          python $strict xmake install -P . -o "$PWD\out-xmake"
+          python $strict python tests/buildsystems/installed.py xmake out-xmake
+          python $strict meson setup build-meson --prefix="$PWD\out-meson" -Dcmake_prefix_path="$env:QTDIR" -Dquick=true -Dbuildtype=debug
+          python $strict meson compile -C build-meson
+          python $strict meson install --no-rebuild -C build-meson
+          python $strict python tests/buildsystems/installed.py meson out-meson --config Debug
 
-      - name: Test the Release configuration of Ninja Multi-Config
-        if: matrix.platform == 'windows-msvc'
-        timeout-minutes: 20
-        run: ctest --test-dir build-multi -C Release -LE reconfigure --output-on-failure --no-tests=error
-
-      # Static archives change the link dependencies of consumers and the generated QML
-      # registration, therefore one compiler also runs the suites that depend on them statically.
-      - name: Configure static package consumer regressions
-        if: matrix.platform == 'windows-msvc'
-        shell: bash
-        env:
-          CC: ${{ matrix.cc }}
-          CXX: ${{ matrix.cxx }}
-        run: |
-          cmake -G Ninja -S . -B build-static \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DQWINDOWKIT_BUILD_STATIC=ON \
-            -DQWINDOWKIT_BUILD_WIDGETS=ON \
-            -DQWINDOWKIT_BUILD_QUICK=ON \
-            -DQWINDOWKIT_BUILD_TESTS=ON
-          expected="buildsystems.msbuild buildsystems.qmake core.qtwindowcontext.unit core.windowmovegeometry.unit core.windowmove.component quick.systembuttonarea.component quick.systembuttons.unit qmltypes.installed windows.borderattributes windows.acrylic windows.effects windows.titlebar core.windowsregistry.unit fallbackcursor.offscreen fallbackcursor.windows"
-          for stage in prepare build_core build_widgets build_quick all core widgets quick restored; do
-            expected="$expected buildsystems.qmake.reconfigure.$stage"
-          done
-          for name in $expected; do
-            if ! ctest --test-dir build-static -N -R "^${name}$" | grep -Fq "$name"; then
-              echo "Required static test $name did not register"
-              exit 1
-            fi
-          done
-
-      - name: Build static configuration
-        if: matrix.platform == 'windows-msvc'
-        run: cmake --build build-static
-
-      - name: Test static units and package consumers
-        if: matrix.platform == 'windows-msvc'
-        timeout-minutes: 20
-        run: ctest --test-dir build-static -R "(\.unit$|\.component$|^qmltypes.installed$|^windows.borderattributes$|^windows.acrylic$|^windows.effects$|^windows.titlebar$|^fallbackcursor\.|^testpolicy.timeouts$|^buildsystems.msbuild$|^buildsystems.qmake$|^buildsystems.qtmajor$|^buildsystems.components\.)" --output-on-failure --no-tests=error
-
-      - name: Test static qmake reconfiguration
-        if: matrix.platform == 'windows-msvc'
-        timeout-minutes: 30
-        run: ctest --test-dir build-static -L reconfigure --output-on-failure --no-tests=error
-
-      # Single-axis caption hit testing has a separate compile-time path without system borders.
-      # Exercise it with real Widgets and Quick HWNDs as well.
-      - name: Configure without system borders
-        if: matrix.platform == 'windows-msvc'
-        shell: bash
-        env:
-          CC: ${{ matrix.cc }}
-          CXX: ${{ matrix.cxx }}
-        run: |
-          cmake -G Ninja -S . -B build-no-system-borders \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DQWINDOWKIT_BUILD_WIDGETS=ON \
-            -DQWINDOWKIT_BUILD_QUICK=ON \
-            -DQWINDOWKIT_BUILD_TESTS=ON \
-            -DQWINDOWKIT_INSTALL=OFF \
-            -DQWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS=OFF
-
-      - name: Build native hit-test regression without system borders
-        if: matrix.platform == 'windows-msvc'
-        run: cmake --build build-no-system-borders --target tst_windowhittest
-
-      - name: Test native hit testing without system borders
-        if: matrix.platform == 'windows-msvc'
-        timeout-minutes: 5
-        run: ctest --test-dir build-no-system-borders -R "^windows.hittest$" --output-on-failure --no-tests=error
-
-  # MinGW is a job of its own because it wants msys2 rather than the toolchain the matrix above
-  # sets up with an environment variable, and because Qt comes from the same place as the compiler
-  # here. What aqt ships for Windows is built by MSVC or by a MinGW of its own choosing, and a Qt
-  # built by a different MinGW than the one compiling against it is a link error.
-  #
-  # It is worth having because it is the one Windows compiler that is not Microsoft's. The win32
-  # context reaches for uxtheme, dwmapi and a good deal of the Windows SDK, and MinGW is where a
-  # header that Microsoft's SDK spells differently shows up.
-  mingw:
-    name: windows-mingw
+  # The caption hit test and frame conversion have separate compile-time paths without system
+  # borders. The intermediate Qt versions also exercise flag notifications and clipping changes.
+  windows-no-system-borders:
+    name: windows-msvc-no-system-borders-qt${{ matrix.qt }}
     runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        qt: [ '6.9.0', '6.10.0', '6.11.0', '6.12.0' ]
+
     steps:
       - uses: actions/checkout@v4
 
-      # mingw-w64-x86_64-make is what puts mingw32-make on the path, which is the tool the qmake
-      # consumer test drives. Ninja builds this project, that one builds the consumer.
-      - uses: msys2/setup-msys2@v2
+      - uses: ./.github/actions/setup-windows
         with:
-          msystem: MINGW64
-          update: false
-          install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-make
-            mingw-w64-x86_64-qt6-base
-            mingw-w64-x86_64-qt6-declarative
+          qt: ${{ matrix.qt }}
 
       - name: Configure
-        shell: msys2 {0}
-        run: |
-          cmake -G Ninja -S . -B build \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DQWINDOWKIT_BUILD_QUICK=ON \
-            -DQWINDOWKIT_BUILD_EXAMPLES=ON \
-            -DQWINDOWKIT_BUILD_TESTS=ON
-
-      # The same question the matrix jobs ask. MSBuild is not part of this toolchain, so only the
-      # qmake half of the consumer tests is expected here.
-      - name: Check that the required tests registered
-        shell: msys2 {0}
-        run: |
-          expected="testpolicy.timeouts core.eventdispatch.unit core.screenrectcallback.unit core.dispatchlifetime.unit core.objecteventfilters.unit core.windowcontext.unit core.windowmovegeometry.unit core.windowmove.component core.qtwindowcontext.unit core.systemwindow.unit core.winidfilter.unit core.styleagent.unit agents.unit delegates.unit quick.qml.unit quick.geometry.unit quick.systembuttonarea.component quick.systembuttons.unit buildsystems.install buildsystems.qtmajor buildsystems.cmake buildsystems.qmake qmltypes.installed core.windowsregistry.unit fallbackcursor.offscreen fallbackcursor.windows windows.windowproc windows.windowlifetime windows.titlebar windows.acrylic windows.effects windows.borderattributes windows.hittest widgetborder.lifetime quickborder.software.1 quickborder.native.d3d11"
-          for scenario in present default core missing-required unknown-required optional quiet-missing repeat optional-qt-missing; do
-            expected="$expected buildsystems.components.$scenario"
-          done
-          for stage in prepare build_core build_widgets build_quick all core widgets quick restored; do
-            expected="$expected buildsystems.qmake.reconfigure.$stage"
-          done
-
-          for name in $expected; do
-            if ! ctest --test-dir build -N -R "^${name}$" | grep -Fq "$name"; then
-              echo "Required test $name did not register"
-              exit 1
-            fi
-          done
+        shell: bash
+        env:
+          CC: cl
+          CXX: cl
+        run: >-
+          python .github/scripts/run_strict.py
+          cmake -G Ninja -S . -B build
+          -DCMAKE_BUILD_TYPE=Debug
+          -DQWINDOWKIT_BUILD_QUICK=ON
+          -DQWINDOWKIT_BUILD_TESTS=ON
+          -DQWINDOWKIT_INSTALL=OFF
+          -DQWINDOWKIT_ENABLE_WINDOWS_SYSTEM_BORDERS=OFF
 
       - name: Build
-        shell: msys2 {0}
-        run: cmake --build build
+        shell: bash
+        run: python .github/scripts/run_strict.py cmake --build build --target tst_win32hittest tst_win32frame tst_win32input tst_quickchrome tst_windowchrome
 
       - name: Test
-        timeout-minutes: 20
-        shell: msys2 {0}
-        run: ctest --test-dir build -LE reconfigure --output-on-failure --no-tests=error
+        shell: bash
+        timeout-minutes: 10
+        run: >-
+          python .github/scripts/run_strict.py
+          ctest --test-dir build -R "^(windows[.](hittest|frame|input[.]1([.]5)?)|quick[.]chrome[.]unit|core[.]windowchrome[.]unit)$" -V --no-tests=error
 
-      - name: Test qmake reconfiguration
-        timeout-minutes: 30
-        shell: msys2 {0}
-        run: ctest --test-dir build -L reconfigure --output-on-failure --no-tests=error
+  # The rolling release of Arch Linux provides the newest GCC and the newest LLVM.
+  linux:
+    name: linux-${{ matrix.toolchain }}-qt${{ matrix.qt }}
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        qt: [ '6.9.0', '6.12.0' ]
+        toolchain: [ gcc, clang ]
+        include:
+          - toolchain: gcc
+            cc: gcc
+            cxx: g++
+          - toolchain: clang
+            cc: clang
+            cxx: clang++
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      # The Python of Arch Linux is an externally managed environment, into which
+      # install-qt-action installs aqtinstall with pip.
+      PIP_BREAK_SYSTEM_PACKAGES: '1'
+      # Qt warns if the runtime directory is unset.
+      XDG_RUNTIME_DIR: /tmp/runtime-ci
+
+    steps:
+      # Qt Gui loads OpenGL, fontconfig, FreeType, xkbcommon, GLib and D-Bus. A font is required,
+      # because Qt warns if the font database is empty.
+      - name: Packages
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake ninja python python-pip \
+            clang lld llvm mesa libglvnd fontconfig freetype2 ttf-dejavu libxkbcommon \
+            libxkbcommon-x11 glib2 dbus xorg-server-xvfb openbox xorg-xprop weston \
+            xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+
+      - uses: actions/checkout@v4
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ matrix.qt }}
+          arch: linux_gcc_64
+          aqtsource: ${{ env.AQT_SOURCE }}
+          setup-python: false
+          install-deps: false
+          cache: true
+
+      - name: Compiler in use
+        run: |
+          command -v "$CXX"
+          "$CXX" --version
+
+      - uses: ./.github/actions/qwk-ci
+        with:
+          artifact-name: qwindowkit-linux-${{ matrix.toolchain }}-qt${{ matrix.qt }}
+          binary-format: elf
+          cmake-args: -DQWINDOWKIT_TEST_LINUX_DESKTOP=ON
+          expected-tests: desktop.linux
+
+  # Qt declares the range of macOS SDK versions that it supports, and its CMake and qmake files warn
+  # about a newer SDK. Each job therefore uses the newest Xcode of its runner image whose SDK is in
+  # the range of its Qt version. Qt 6.9.0 supports SDK 15 at most, which only the image macos-15
+  # still provides with Xcode 16.4. The range also keeps Qt 6.9.0 away from Xcode 26, which no
+  # longer contains the AGL framework that Qt before 6.9.2 links. QTBUG-137687.
+  macos:
+    name: macos-appleclang-qt${{ matrix.qt }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - qt: '6.9.0'
+            os: macos-15
+          - qt: '6.12.0'
+            os: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ninja
+        run: brew install ninja
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ matrix.qt }}
+          arch: clang_64
+          aqtsource: ${{ env.AQT_SOURCE }}
+          cache: true
+
+      - name: Newest Xcode that Qt supports
+        run: |
+          extras="$QT_ROOT_DIR/lib/cmake/Qt6/Qt6ConfigExtras.cmake"
+          min="$(sed -n 's/.*set(QT_SUPPORTED_MIN_MACOS_SDK_VERSION "\([0-9]*\)").*/\1/p' "$extras")"
+          max="$(sed -n 's/.*set(QT_SUPPORTED_MAX_MACOS_SDK_VERSION "\([0-9]*\)").*/\1/p' "$extras")"
+          test -n "$min" && test -n "$max"
+          best=""
+          best_version=""
+          for app in /Applications/Xcode*.app; do
+            case "$app" in *[Bb]eta*) continue ;; esac
+            [ -L "$app" ] && continue
+            sdk="$(DEVELOPER_DIR="$app/Contents/Developer" xcrun --sdk macosx --show-sdk-version 2>/dev/null)" || continue
+            major="${sdk%%.*}"
+            [ "$major" -ge "$min" ] && [ "$major" -le "$max" ] || continue
+            version="$(defaults read "$app/Contents/Info" CFBundleShortVersionString)"
+            if [ -z "$best" ] || [ "$(printf '%s\n%s\n' "$best_version" "$version" | sort -V | tail -1)" = "$version" ]; then
+              best="$app"
+              best_version="$version"
+            fi
+          done
+          if [ -z "$best" ]; then
+            echo "::error::No Xcode with a macOS SDK from $min to $max"
+            exit 1
+          fi
+          sudo xcode-select -s "$best/Contents/Developer"
+          echo "Xcode $best_version, SDK $(xcrun --sdk macosx --show-sdk-version), supported by Qt: $min to $max"
+
+      - name: Compiler in use
+        run: |
+          xcode-select -p
+          clang++ --version
+
+      - uses: ./.github/actions/qwk-ci
+        with:
+          artifact-name: qwindowkit-macos-appleclang-qt${{ matrix.qt }}
+          binary-format: macho
+          expected-tests: cocoa.chrome cocoa.buttons cocoa.effects cocoa.hooks cocoa.doubleclick
