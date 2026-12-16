@@ -13,17 +13,20 @@
 function(qwk_add_consumer_metadata)
     set(_dir "${QWINDOWKIT_INSTALL_DATA_DIR}/integration")
     qwk_get_integration_paths(_prefix _init "${_dir}")
-    get_property(_libs TARGET QWKCore PROPERTY QWK_STATIC_SYSTEM_LIBS)
+    set(_include "${QWINDOWKIT_INSTALL_INCLUDE_DIR}")
+    set(_lib "${QWINDOWKIT_INSTALL_LIBRARY_DIR}")
+    set(_qt "${QWINDOWKIT_QT_MINOR}")
+    get_property(_system TARGET QWKCore PROPERTY QWK_STATIC_SYSTEM_LIBS)
     get_property(_frameworks TARGET QWKCore PROPERTY QWK_STATIC_FRAMEWORKS)
-    string(CONCAT _content
-        "prefix=${_prefix}\n"
-        "include=${QWINDOWKIT_INSTALL_INCLUDE_DIR}\n"
-        "lib=${QWINDOWKIT_INSTALL_LIBRARY_DIR}\n"
-        "init=${_init}\n"
-        "qt=${QWINDOWKIT_QT_MINOR}\n"
-        "system=${_libs}\n"
-        "frameworks=${_frameworks}\n"
-    )
+
+    # Native qmake expands the same global and per-target entries.
+    set(_template "${CMAKE_CURRENT_SOURCE_DIR}/../share/integration.ini.in")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_template}")
+    file(STRINGS "${_template}" _global REGEX "^[a-z]")
+    file(STRINGS "${_template}" _entry REGEX "^@_target@")
+    list(JOIN _global "\n" _global)
+    list(JOIN _entry "\n" _entry)
+    string(CONFIGURE "${_global}\n" _content @ONLY)
 
     set(_specs "${QWINDOWKIT_BUILD_DATA_DIR}/integration/mkspecs")
     set(_module_files)
@@ -42,14 +45,11 @@ function(qwk_add_consumer_metadata)
         list(APPEND _module_files "${_specs}/modules/${_module}")
 
         set(_modules "${QWK_${_name}_QT}")
+        set(_library "$<TARGET_LINKER_FILE_NAME:${_target}>")
         get_property(_definition TARGET ${_target} PROPERTY QWK_STATIC_DEFINITION)
         get_property(_sources TARGET ${_target} PROPERTY QWK_INIT_FILES)
-        string(APPEND _content
-            "${_target}=$<TARGET_LINKER_FILE_NAME:${_target}>\n"
-            "${_target}.qt=${_modules}\n"
-            "${_target}.define=${_definition}\n"
-            "${_target}.sources=${_sources}\n"
-        )
+        string(CONFIGURE "${_entry}\n" _configured @ONLY)
+        string(APPEND _content "${_configured}")
     endforeach()
 
     install(FILES ${_module_files} DESTINATION "${_dir}/mkspecs/modules")

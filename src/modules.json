@@ -121,6 +121,7 @@
     },
     "Widgets": {
         "default": true,
+        "qmakeToggle": "qwk_no_widgets",
         "example": "mainwindow",
         "initializer": "qwkwidgetsinit.cpp",
         "base": "Core",
@@ -151,6 +152,7 @@
     },
     "Quick": {
         "default": false,
+        "qmakeToggle": "qwk_quick",
         "example": "qml",
         "initializer": "qwkquickinit.cpp",
         "base": "Core",
