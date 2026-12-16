@@ -1,0 +1,7 @@
+QWindowKit provides the CMake targets QWindowKit::Core, QWindowKit::Widgets
+(feature widgets) and QWindowKit::Quick (feature quick).
+
+    find_package(QWindowKit CONFIG REQUIRED COMPONENTS Widgets)
+    target_link_libraries(app PRIVATE QWindowKit::Widgets)
+
+For Qt Quick, select the Quick component and link QWindowKit::Quick.

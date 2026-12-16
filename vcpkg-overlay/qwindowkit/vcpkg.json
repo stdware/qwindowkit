@@ -1,0 +1,76 @@
+{
+  "name": "qwindowkit",
+  "version": "2.0.0.0",
+  "description": "Native window chrome for Qt Widgets and Qt Quick",
+  "homepage": "https://github.com/stdware/qwindowkit",
+  "license": "Apache-2.0 AND MIT",
+  "supports": "(windows & !uwp) | linux | osx",
+  "dependencies": [
+    {
+      "name": "qtbase",
+      "default-features": false,
+      "features": [
+        "gui",
+        "thread"
+      ]
+    },
+    {
+      "name": "qtbase",
+      "default-features": false,
+      "features": [
+        "xcb"
+      ],
+      "platform": "linux"
+    },
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ],
+  "default-features": [
+    "widgets"
+  ],
+  "features": {
+    "designer": {
+      "description": "Qt Designer plugin for the title bar widget",
+      "dependencies": [
+        {
+          "name": "qttools",
+          "default-features": false,
+          "features": [
+            "designer"
+          ]
+        },
+        {
+          "name": "qwindowkit",
+          "default-features": false,
+          "features": [
+            "widgets"
+          ]
+        }
+      ]
+    },
+    "quick": {
+      "description": "Qt Quick integration and QML module",
+      "dependencies": [
+        "qtdeclarative"
+      ]
+    },
+    "widgets": {
+      "description": "Qt Widgets integration and title bar widget",
+      "dependencies": [
+        {
+          "name": "qtbase",
+          "default-features": false,
+          "features": [
+            "widgets"
+          ]
+        }
+      ]
+    }
+  }
+}

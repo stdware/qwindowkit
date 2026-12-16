@@ -1,0 +1,61 @@
+# Copyright (C) 2023-present Stdware Collections (https://www.github.com/stdware)
+# SPDX-License-Identifier: Apache-2.0
+
+name: vcpkg overlay
+
+# Qt and its dependencies are built from the registry. Run this matrix independently
+# of the prebuilt Qt jobs and the desktop suites.
+on: workflow_dispatch
+
+jobs:
+  consumer:
+    runs-on: windows-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        triplet: [x64-windows, x64-windows-static]
+    env:
+      TRIPLET: ${{ matrix.triplet }}
+      SDK_ROOT: C:/qwk-sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install the overlay and its dependencies
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          # Long Qt Declarative object paths caused MSVC error C1083 in a nested build tree.
+          vcpkg install --x-buildtrees-root=C:/qwb --triplet=$env:TRIPLET --host-triplet=$env:TRIPLET --overlay-ports="$PWD/vcpkg-overlay" --x-manifest-root="$PWD/tests/buildsystems/vcpkg" --x-install-root=$env:SDK_ROOT --clean-buildtrees-after-build --clean-packages-after-build
+      - name: Debug and Release consumers
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $toolchain = "$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+          $options = @('-G', 'Ninja Multi-Config', "-DCMAKE_TOOLCHAIN_FILE=$toolchain",
+                       "-DVCPKG_TARGET_TRIPLET=$env:TRIPLET", "-DVCPKG_INSTALLED_DIR=$env:SDK_ROOT",
+                       '-DVCPKG_MANIFEST_MODE=OFF')
+          if ($env:TRIPLET -eq 'x64-windows-static') {
+              $options += '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'
+          }
+          cmake -S tests/buildsystems/cmake/consumer -B widgets @options -DQWK_USE_WIDGETS=ON
+          if ($env:TRIPLET -eq 'x64-windows') {
+              cmake -S tests/qmltypes/consumer -B quick @options
+          }
+          $basePath = $env:PATH
+          foreach ($config in 'Debug', 'Release') {
+              cmake --build widgets --config $config
+              if ($env:TRIPLET -eq 'x64-windows') {
+                  cmake --build quick --config $config --target qwk_qml_import
+                  $prefix = "$env:SDK_ROOT/$env:TRIPLET"
+                  if ($config -eq 'Debug') { $prefix += '/debug' }
+                  $env:PATH = "$prefix/bin;$basePath"
+                  $env:QT_PLUGIN_PATH = "$prefix/Qt6/plugins"
+                  $env:QML_IMPORT_PATH = "$prefix/Qt6/qml"
+                  $env:QT_QUICK_BACKEND = 'software'
+                  & "./quick/$config/qwk_qml_import.exe"
+                  $env:PATH = $basePath
+              }
+          }

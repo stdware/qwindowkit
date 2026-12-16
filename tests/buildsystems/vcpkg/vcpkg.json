@@ -1,0 +1,18 @@
+{
+  "builtin-baseline": "a0e2effb820c2cfb0c1073bbf9dba04f72db7faf",
+  "dependencies": [
+    {
+      "name": "qwindowkit",
+      "platform": "static"
+    },
+    {
+      "name": "qwindowkit",
+      "default-features": false,
+      "features": [
+        "designer",
+        "quick"
+      ],
+      "platform": "!static"
+    }
+  ]
+}
