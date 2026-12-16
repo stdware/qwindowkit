@@ -32,6 +32,7 @@ option(QWINDOWKIT_BUILD_EXAMPLES "Build examples" OFF)
 option(QWINDOWKIT_BUILD_TESTS "Build test cases" OFF)
 option(QWINDOWKIT_BUILD_DOCUMENTATIONS "Build the Doxygen reference documentation" OFF)
 option(QWINDOWKIT_INSTALL "Install library" ON)
+option(QWINDOWKIT_ENABLE_CPACK "Enable standalone CPack archives" ${PROJECT_IS_TOP_LEVEL})
 
 option(QWINDOWKIT_BUILD_DESIGNER_PLUGIN "Build Qt Designer plugin" OFF)
 
@@ -184,3 +185,8 @@ endif()
 # Deferred to the end of this directory, so that the call reaches every target that this directory
 # and its subdirectories define.
 cmake_language(DEFER CALL qwk_configure_build_flags "${CMAKE_CURRENT_SOURCE_DIR}")
+
+# A parent project owns its packaging targets and CPack configuration.
+if(PROJECT_IS_TOP_LEVEL AND QWINDOWKIT_INSTALL AND QWINDOWKIT_ENABLE_CPACK)
+    include(cmake/ConfigurePackaging.cmake)
+endif()
