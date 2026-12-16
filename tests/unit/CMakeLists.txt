@@ -49,6 +49,15 @@ target_link_libraries(tst_desktop PRIVATE QWKCore)
 qwk_add_qt_test(desktop.offscreen tst_desktop TIMEOUT 45 PASSES 4
     ENVIRONMENT QT_QPA_PLATFORM=offscreen QWK_EXPECT_BACKEND=qt LABELS component)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT QWINDOWKIT_FORCE_QT_BACKEND)
+    option(QWINDOWKIT_TEST_LINUX_DESKTOP "Run desktop tests on X11 and Wayland" OFF)
+    if(QWINDOWKIT_TEST_LINUX_DESKTOP)
+        add_test(NAME desktop.linux
+            COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../linux/run.sh" "$<TARGET_FILE:tst_desktop>")
+        set_tests_properties(desktop.linux PROPERTIES TIMEOUT 120 LABELS "linux;integration")
+    endif()
+endif()
+
 qwk_add_unit_test(tst_backendregistry core.backendregistry.unit 6)
 
 if(WIN32)
